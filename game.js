@@ -37,6 +37,10 @@
   const goBuildingsVal = document.getElementById("go-buildings-val");
   const goWaveVal = document.getElementById("go-wave-val");
   const retryBtn = document.getElementById("retry-btn");
+  const pauseBtn = document.getElementById("pause-btn");
+  const pauseOverlay = document.getElementById("pause-overlay");
+  const resumeBtn = document.getElementById("resume-btn");
+  const restartBtn = document.getElementById("restart-btn");
   const controlsHint = document.getElementById("controls-hint");
   const scorePill = scoreEl.closest(".stat-group");
   const buildingsPill = buildingsEl.closest(".stat-group");
@@ -986,19 +990,46 @@
     gameoverOverlay.hidden = false;
   }
 
-  function retryGame() {
-    if (!player.dead) return;
+  let isPaused = false;
+
+  function pauseGame() {
+    if (isPaused || player.dead) return;
+    isPaused = true;
+    pauseOverlay.hidden = false;
+    clearActiveInputs();
+    audio.setPaused(true);
+    if (window.poki) window.poki.setPaused(true);
+  }
+
+  function resumeGame() {
+    if (!isPaused) return;
+    isPaused = false;
+    pauseOverlay.hidden = true;
+    lastTime = performance.now();
+    audio.setPaused(false);
+    if (window.poki) window.poki.setPaused(false);
+  }
+
+  function retryGame(force = false) {
+    if (!force && !player.dead) return;
     gameoverOverlay.hidden = true;
+    pauseOverlay.hidden = true;
+    isPaused = false;
+    clearActiveInputs();
     player.dead = false;
     player.koTimer = 0;
     player.hp = player.maxHp;
     player.invulnTimer = 1.4;
+    player.punchTimer = 0;
+    player.stompQueued = false;
     player.climbing = false;
     player.climbBuilding = null;
     player.grounded = true;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
+    hitstopTimer = 0;
+    camShake = 0;
     // Place Zilla cleanly on the nearest open street intersection
     const cs = window.OHMYZILLA_CONST.CHUNK_SIZE;
     player.x = Math.round(player.x / cs) * cs;
@@ -1015,6 +1046,7 @@
     scoreEl.textContent = "0";
     buildingsEl.textContent = "0";
     comboPill.hidden = true;
+    comboPill.classList.remove("fever");
 
     enemies.resetAll();
     for (const toy of districtToyPool) {
@@ -1028,6 +1060,7 @@
     zilla.beamGroup.visible = false;
     updateSuperHUD();
     bossBarEl.hidden = true;
+    lastBossPct = -1;
     waveLabelEl.textContent = T("WAVE {0}", 1);
     threatFillEl.style.transform = "scaleX(0)";
     for (let i = 0; i < heartPool.length; i++) {
@@ -1039,7 +1072,9 @@
       rideDropPool[i].group.visible = false;
     }
     updateHpHUD();
+    lastTime = performance.now();
     spawnShockwave(player.x, player.y, player.z, 8, 0x4ade80);
+    audio.setPaused(false);
     if (window.poki) window.poki.setPaused(false);
   }
 
@@ -1047,6 +1082,29 @@
     registerFirstInput();
     retryGame();
   });
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    pauseBtn.addEventListener("click", () => {
+      registerFirstInput();
+      if (isPaused) resumeGame();
+      else pauseGame();
+    });
+  }
+
+  if (resumeBtn) {
+    resumeBtn.addEventListener("click", () => {
+      registerFirstInput();
+      resumeGame();
+    });
+  }
+
+  if (restartBtn) {
+    restartBtn.addEventListener("click", () => {
+      registerFirstInput();
+      retryGame(true);
+    });
+  }
 
   function handleEnemyHitResult(r, isStomp = false) {
     if (r.killed) {
@@ -1214,6 +1272,12 @@
         if (code === "Space" || code === "Enter") retryGame();
         return;
       }
+      if (code === "Escape" || code === "KeyP") {
+        if (isPaused) resumeGame();
+        else pauseGame();
+        return;
+      }
+      if (isPaused) return;
       if (code === "Space") triggerJump();
       if (code === "KeyJ" || code === "KeyF" || code === "Enter") triggerPunch();
       if (code === "ShiftLeft" || code === "ShiftRight" || code === "KeyK") triggerAtomicBreath();
@@ -1233,6 +1297,7 @@
   let lastMouseX = 0;
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (isPaused) return;
     registerFirstInput();
     if (e.button === 2) {
       draggingCam = true;
@@ -1268,6 +1333,7 @@
 
   if (movePad && joystickRing) {
     movePad.addEventListener("pointerdown", (e) => {
+      if (isPaused) return;
       registerFirstInput();
       joyPointerId = e.pointerId;
       movePad.setPointerCapture(e.pointerId);
@@ -1316,6 +1382,7 @@
   if (btnJump) {
     btnJump.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (isPaused) return;
       registerFirstInput();
       jumpBtnHeld = true;
       btnJump.classList.add("pressed");
@@ -1334,12 +1401,31 @@
   if (btnPunch) {
     btnPunch.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (isPaused) return;
       registerFirstInput();
       btnPunch.classList.add("pressed");
       triggerPunch();
     });
     btnPunch.addEventListener("pointerup", () => btnPunch.classList.remove("pressed"));
     btnPunch.addEventListener("pointercancel", () => btnPunch.classList.remove("pressed"));
+  }
+
+  function clearActiveInputs() {
+    for (const k in keys) keys[k] = false;
+    draggingCam = false;
+    jumpBtnHeld = false;
+    joyPointerId = null;
+    touchMove.x = 0;
+    touchMove.y = 0;
+    if (joystickKnob) joystickKnob.style.transform = "translate(0, 0)";
+    if (joystickRing) {
+      joystickRing.classList.remove("active");
+      joystickRing.style.left = "";
+      joystickRing.style.top = "";
+      joystickRing.style.bottom = "";
+    }
+    if (btnJump) btnJump.classList.remove("pressed");
+    if (btnPunch) btnPunch.classList.remove("pressed");
   }
 
   // --- Actions: Jump, Stomp, Punch ---
@@ -2843,6 +2929,7 @@
     camera.fov = getBaseFov() + fovKick;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    if (isPaused) renderer.render(scene, camera);
   });
 
   // Notify platform SDK that the canvas is loaded immediately (zero menu at start!)
@@ -3067,6 +3154,12 @@
 
   function tick(now) {
     requestAnimationFrame(tick);
+    if (isPaused) {
+      lastTime = now;
+      fpsLastCheck = now;
+      fpsFrames = 0;
+      return;
+    }
     fpsFrames++;
     if (now - fpsLastCheck >= 500) {
       const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
@@ -3272,6 +3365,9 @@
     getFrames: () => frameCount,
     triggerPunch,
     triggerJump,
+    pauseGame,
+    resumeGame,
+    isPaused: () => isPaused,
   };
 
   startNextMission();

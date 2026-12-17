@@ -53,6 +53,7 @@ class KaijuAudio {
     this.musicGain = null;
     this.musicSource = null;
     this.muted = false;
+    this.paused = false;
     this.buffers = new Map();
     this.activeVoices = new Map();
     this.duckTimer = null;
@@ -61,7 +62,7 @@ class KaijuAudio {
     document.addEventListener("visibilitychange", () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend().catch(() => {});
-      else if (!this.muted) this.ctx.resume().catch(() => {});
+      else if (!this.muted && !this.paused) this.ctx.resume().catch(() => {});
     });
   }
 
@@ -91,7 +92,7 @@ class KaijuAudio {
 
       this.preloadAll();
     }
-    if (this.ctx.state === "suspended" && !this.muted) {
+    if (this.ctx.state === "suspended" && !this.muted && !this.paused) {
       this.ctx.resume().catch(() => {});
     }
   }
@@ -129,7 +130,17 @@ class KaijuAudio {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.68, this.ctx.currentTime, 0.02);
     }
-    if (!this.muted && this.ctx && this.ctx.state === "suspended") {
+    if (!this.muted && !this.paused && this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (!this.ctx) return;
+    if (this.paused) {
+      this.ctx.suspend().catch(() => {});
+    } else if (!this.muted && !document.hidden && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
   }

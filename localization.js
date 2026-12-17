@@ -60,6 +60,10 @@ BUILDINGS|IMMEUBLES|EDIFICI|GEBÄUDE|EDIFICIOS|BİNALAR|PRÉDIOS|ЗДАНИЯ|�
 WAVE|VAGUE|ONDATA|WELLE|OLEADA|DALGA|ONDA|ВОЛНА|波次|ウェーブ|웨이브
 BEST|RECORD|RECORD|BESTWERT|RÉCORD|EN İYİ|RECORDE|РЕКОРД|最高分|ベスト|최고 기록
 RETRY|REJOUER|RIPROVA|NOCHMAL|REINTENTAR|TEKRAR OYNA|JOGAR DE NOVO|ЕЩЁ РАЗ|重试|リトライ|다시 하기
+Pause|Pause|Pausa|Pause|Pausa|Duraklat|Pausar|Пауза|暂停|一時停止|일시정지
+PAUSED|EN PAUSE|IN PAUSA|PAUSIERT|EN PAUSA|DURAKLATILDI|PAUSADO|ПАУЗА|已暂停|一時停止中|일시정지
+RESUME|REPRENDRE|RIPRENDI|WEITER|REANUDAR|DEVAM ET|RETOMAR|ПРОДОЛЖИТЬ|继续|再開|계속하기
+RESTART|RECOMMENCER|RICOMINCIA|NEUSTART|REINICIAR|YENİDEN BAŞLA|REINICIAR|ЗАНОВО|重新开始|リスタート|다시 시작
 Atomic Breath|Souffle atomique|Soffio atomico|Atom-Atem|Aliento atómico|Atomik Nefes|Bafo atômico|Атомное дыхание|原子吐息|アトミックブレス|원자 브레스
 SUPER|SUPER|SUPER|SUPER|SÚPER|SÜPER|SUPER|СУПЕР|大招|スーパー|슈퍼
 READY!|PRÊT !|PRONTO!|BEREIT!|¡LISTO!|HAZIR!|PRONTO!|ГОТОВО!|就绪！|準備OK！|준비 완료!

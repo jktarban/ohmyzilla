@@ -256,18 +256,50 @@ body {
   transform-origin: left center;
 }
 
-/* Unified Compact Top-Right Vitals Card (HP + Wave + Super) */
+/* Unified Compact Top-Right Vitals Card (HP + Wave + Super + Pause) */
 .vitals-card {
-  width: 210px;
+  width: 246px;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px 8px;
+  align-items: stretch;
   background: rgba(255, 251, 235, 0.94);
   color: #111827;
   border: 3px solid #111827;
   border-radius: 15px;
   box-shadow: 0 3px 0 #111827;
+  overflow: hidden;
+}
+
+.vitals-meters {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px 8px;
+}
+
+.pause-btn {
+  pointer-events: auto;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-left: 2.5px solid #111827;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.pause-btn:hover {
+  background: #fde047;
+}
+
+.pause-btn:active {
+  background: #facc15;
+}
+
+.pause-btn:active .pause-svg {
+  transform: scale(0.88);
 }
 
 .vital-row,
@@ -394,7 +426,7 @@ body {
 }
 
 .boss-bar {
-  width: 210px;
+  width: 246px;
   padding: 5px 10px 6px;
   background: #fef3c7;
   border: 3px solid #111827;
@@ -594,22 +626,59 @@ body {
 
 .icon-btn {
   pointer-events: auto;
-  width: 46px;
-  height: 46px;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: #fffbeb;
-  border: 3.5px solid #111827;
-  border-radius: 15px;
-  box-shadow: 0 4px 0 #111827;
+  border: 3px solid #111827;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 #111827;
   font-size: 21px;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+}
+
+.icon-btn:hover {
+  background: #fde047;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #111827;
 }
 
 .icon-btn:active {
-  transform: translateY(3px);
+  transform: translateY(2px);
   box-shadow: 0 1px 0 #111827;
+}
+
+.pause-svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  pointer-events: none;
+}
+
+.pause-card {
+  width: min(320px, 88vw);
+}
+
+.pause-title {
+  color: #fde047;
+  margin-bottom: 20px;
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pause-restart-btn {
+  background: #fb923c;
+}
+
+.pause-restart-btn:hover {
+  background: #f97316;
 }
 
 .controls-hint {
@@ -770,11 +839,21 @@ body {
     -webkit-text-stroke: 2.5px #111827;
   }
   .vitals-card {
-    width: 158px;
-    padding: 5px 8px 6px;
-    gap: 4px;
+    width: 186px;
     border-width: 2.5px;
     border-radius: 12px;
+  }
+  .vitals-meters {
+    padding: 5px 8px 6px;
+    gap: 4px;
+  }
+  .pause-btn {
+    flex: 0 0 32px;
+    border-left-width: 2px;
+  }
+  .pause-svg {
+    width: 17px;
+    height: 17px;
   }
   .vital-head {
     font-size: 12.5px;
@@ -805,7 +884,7 @@ body {
     -webkit-text-stroke: 4px #111827;
   }
   .boss-bar {
-    width: 158px;
+    width: 186px;
     padding: 4px 8px 5px;
     border-width: 2.5px;
     border-radius: 11px;
@@ -1025,6 +1104,7 @@ body {
 .ride-pill,
 .mission-pill,
 .vitals-card,
+.icon-btn,
 .boss-bar,
 .action-btn,
 .joystick-ring {

@@ -61,20 +61,28 @@
 
         <div class="hud-right">
           <div class="vitals-card">
-            <div id="hp-pill" class="vital-row hp-row" title="Zilla Health" data-localize="title">
-              <span class="vital-head"><span>❤️</span><span id="hp-value">100</span></span>
-              <div class="meter-track"><div id="hp-fill"></div></div>
-            </div>
-            <div class="vital-subrow">
-              <div id="threat-pill" class="vital-mini" title="Destruction Threshold" data-localize="title">
-                <span class="vital-head"><span>⚡</span><span id="wave-label">WAVE 1</span></span>
-                <div class="meter-track mini-track"><div id="threat-fill"></div></div>
+            <div class="vitals-meters">
+              <div id="hp-pill" class="vital-row hp-row" title="Zilla Health" data-localize="title">
+                <span class="vital-head"><span>❤️</span><span id="hp-value">100</span></span>
+                <div class="meter-track"><div id="hp-fill"></div></div>
               </div>
-              <div id="super-pill" class="vital-mini super-pill" title="Atomic Breath" data-localize="title">
-                <span class="vital-head"><span>☢️</span><span id="super-label" data-localize>SUPER</span></span>
-                <div class="meter-track mini-track"><div id="super-fill"></div></div>
+              <div class="vital-subrow">
+                <div id="threat-pill" class="vital-mini" title="Destruction Threshold" data-localize="title">
+                  <span class="vital-head"><span>⚡</span><span id="wave-label">WAVE 1</span></span>
+                  <div class="meter-track mini-track"><div id="threat-fill"></div></div>
+                </div>
+                <div id="super-pill" class="vital-mini super-pill" title="Atomic Breath" data-localize="title">
+                  <span class="vital-head"><span>☢️</span><span id="super-label" data-localize>SUPER</span></span>
+                  <div class="meter-track mini-track"><div id="super-fill"></div></div>
+                </div>
               </div>
             </div>
+            <button id="pause-btn" class="pause-btn" type="button" aria-label="Pause" data-localize="aria-label">
+              <svg class="pause-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="4" width="5" height="16" rx="1.6" fill="#111827"/>
+                <rect x="14" y="4" width="5" height="16" rx="1.6" fill="#111827"/>
+              </svg>
+            </button>
           </div>
 
           <div id="boss-bar" class="boss-bar" hidden>
@@ -110,6 +118,22 @@
           <span class="retry-icon">🔄</span>
           <span data-localize>RETRY</span>
         </button>
+      </div>
+    </section>
+
+    <section id="pause-overlay" class="gameover-overlay pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+      <div class="gameover-card pause-card">
+        <h2 id="pause-title" class="gameover-title pause-title" data-localize>PAUSED</h2>
+        <div class="pause-actions">
+          <button id="resume-btn" class="retry-btn pause-resume-btn" type="button">
+            <span class="retry-icon" aria-hidden="true">▶️</span>
+            <span data-localize>RESUME</span>
+          </button>
+          <button id="restart-btn" class="retry-btn pause-restart-btn" type="button">
+            <span class="retry-icon" aria-hidden="true">🔄</span>
+            <span data-localize>RESTART</span>
+          </button>
+        </div>
       </div>
     </section>
 
