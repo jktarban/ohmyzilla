@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OhMyZilla · Build for Poki</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101b28; color: #ffeace; font: 16px system-ui, sans-serif; }
+  main { max-width: 760px; margin: 54px auto; padding: 0 22px; }
+  h1 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
+  p { color: #c3d1dc; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+  button, a { padding: 12px 16px; background: #24394a; color: #ffedca; border: 1px solid #54798b;
+    font: 700 15px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  #build { color: #10232b; background: #4ade80; }
+  button:disabled { opacity: .5; cursor: wait; }
+  section { padding: 15px; border: 1px solid #486370; background: #162632; }
+  h2 { margin: 0 0 7px; font-size: 18px; }
+  progress { width: 100%; accent-color: #4ade80; margin-top: 10px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #0c1520; padding: 14px; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Build OhMyZilla for Poki</h1>
+  <p>Create a local upload ZIP with Poki gameplay events.</p>
+  <div class="actions">
+    <button id="build">Build for Poki</button>
+    <button id="folder">Open ZIP Folder</button>
+    <a id="download" href="/download" hidden>Download ZIP</a>
+  </div>
+  <section aria-live="polite">
+    <h2 id="phase">Ready</h2>
+    <div id="artifact"></div>
+    <progress id="progress" aria-label="Building Poki ZIP" hidden></progress>
+  </section>
+  <pre id="log" aria-label="Build output" hidden></pre>
+</main>
+<script>
+  const element = (id) => document.getElementById(id);
+  async function post(path) {
+    const response = await fetch(path, { method: "POST", headers: { "X-OhMyZilla-Builder": "1" } });
+    if (!response.ok) throw new Error(await response.text() || "Action failed");
+  }
+  async function refresh() {
+    try {
+      const response = await fetch("/status");
+      if (!response.ok) throw new Error();
+      const state = await response.json();
+      element("phase").textContent = state.phase;
+      element("build").disabled = state.running;
+      element("progress").hidden = !state.running;
+      element("download").hidden = !state.filename;
+      element("artifact").textContent = state.filename ? `${state.filename} · ${(state.bytes / 1048576).toFixed(1)} MB` : "";
+      element("log").hidden = !state.log;
+      element("log").textContent = state.log;
+    } catch {
+      element("phase").textContent = "Builder disconnected. Reopen Build for Poki.command.";
+      element("build").disabled = true;
+    }
+  }
+  element("build").onclick = async () => {
+    element("build").disabled = true;
+    try { await post("/build"); await refresh(); }
+    catch (error) { element("phase").textContent = error.message; element("build").disabled = false; }
+  };
+  element("folder").onclick = () => post("/folder").catch((error) => { element("phase").textContent = error.message; });
+  refresh();
+  window.setInterval(refresh, 750);
+</script>
+</html>

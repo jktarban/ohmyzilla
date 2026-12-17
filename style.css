@@ -1,0 +1,1038 @@
+@font-face {
+  font-family: "Lilita One";
+  src: url("assets/fonts/LilitaOne-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fredoka";
+  src: url("assets/fonts/Fredoka.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: only light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #4cc9f0;
+  font-family: "Fredoka", "Arial Rounded MT Bold", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  touch-action: none;
+}
+
+#game {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#phaser-host {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+#screen-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 6;
+  transition: opacity 0.08s ease-out;
+}
+
+#screen-flash.hit-hurt {
+  background: radial-gradient(circle, transparent 55%, rgba(239, 68, 68, 0.42) 100%);
+  opacity: 1;
+}
+
+#screen-flash.hit-heal {
+  background: radial-gradient(circle, transparent 58%, rgba(74, 222, 128, 0.32) 100%);
+  opacity: 1;
+}
+
+.hud-stack {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.hud-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hud-right {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.stat-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 12px;
+  background: #fde047;
+  color: #111827;
+  border: 3px solid #111827;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 #111827;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 20px;
+  letter-spacing: 0.4px;
+  line-height: 1.05;
+  white-space: nowrap;
+  transition: transform 0.1s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.stat-group.pop {
+  transform: scale(1.1);
+}
+
+.stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stat-sep {
+  width: 2.5px;
+  height: 18px;
+  background: rgba(17, 24, 39, 0.35);
+  border-radius: 2px;
+}
+
+.stat-icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.combo-pill {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 11px 5px;
+  background: #fb7185;
+  color: #ffffff;
+  border: 3px solid #111827;
+  border-radius: 13px;
+  box-shadow: 0 3px 0 #111827;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.6px;
+  line-height: 1.05;
+  -webkit-text-stroke: 3.5px #111827;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #111827;
+  transform: rotate(-2deg);
+  transition: transform 0.12s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+
+.combo-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.combo-bar {
+  width: 100%;
+  height: 5px;
+  background: rgba(17, 24, 39, 0.45);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+#combo-fill {
+  width: 100%;
+  height: 100%;
+  background: #fde047;
+  transform-origin: left center;
+}
+
+.combo-pill[hidden] {
+  display: none;
+}
+
+.combo-pill.pop {
+  transform: scale(1.18) rotate(2deg);
+}
+
+.combo-pill.fever {
+  background: #0ea5e9;
+  box-shadow: 0 3px 0 #111827, 0 0 12px rgba(56, 189, 248, 0.65);
+}
+
+.ride-pill {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 11px 5px;
+  background: #f97316;
+  color: #ffffff;
+  border: 3px solid #111827;
+  border-radius: 13px;
+  box-shadow: 0 3px 0 #111827;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.5px;
+  line-height: 1.05;
+  -webkit-text-stroke: 3px #111827;
+  paint-order: stroke fill;
+}
+
+.ride-pill[hidden] { display: none; }
+
+#ride-fill {
+  width: 100%;
+  height: 100%;
+  background: #fde047;
+  transform-origin: left center;
+}
+
+/* Unified Compact Top-Right Vitals Card (HP + Wave + Super) */
+.vitals-card {
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px 8px;
+  background: rgba(255, 251, 235, 0.94);
+  color: #111827;
+  border: 3px solid #111827;
+  border-radius: 15px;
+  box-shadow: 0 3px 0 #111827;
+}
+
+.vital-row,
+.vital-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform 0.12s ease;
+}
+
+.vital-row.pop,
+.vital-mini.pop {
+  transform: scale(1.06);
+}
+
+.vital-subrow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.vital-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.3px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.vital-mini .vital-head {
+  font-size: 11.5px;
+}
+
+.meter-track {
+  width: 100%;
+  height: 9px;
+  background: #1e293b;
+  border: 2px solid #111827;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.mini-track {
+  height: 7px;
+}
+
+#hp-fill {
+  width: 100%;
+  height: 100%;
+  background: #22c55e;
+  transform-origin: left center;
+  transition: transform 0.14s ease, background-color 0.2s ease;
+}
+
+#threat-fill {
+  width: 100%;
+  height: 100%;
+  background: #a855f7;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.16s ease;
+}
+
+.super-pill.ready {
+  color: #0284c7;
+  animation: superPulse 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes superPulse {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06); }
+}
+
+#super-fill {
+  width: 100%;
+  height: 100%;
+  background: #0ea5e9;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.14s ease;
+}
+
+.mission-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 9px;
+  background: rgba(255, 251, 235, 0.92);
+  color: #111827;
+  border: 2.5px solid #111827;
+  border-radius: 10px;
+  box-shadow: 0 2px 0 #111827;
+  font-family: "Fredoka", sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+#mission-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-pill.pop {
+  transform: scale(1.06);
+}
+
+.mission-prog {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  background: #fde047;
+  border: 2px solid #111827;
+  border-radius: 6px;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.boss-bar {
+  width: 210px;
+  padding: 5px 10px 6px;
+  background: #fef3c7;
+  border: 3px solid #111827;
+  border-radius: 13px;
+  box-shadow: 0 3px 0 #111827;
+  pointer-events: none;
+}
+
+.boss-bar[hidden] { display: none; }
+
+.boss-label {
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 13px;
+  color: #dc2626;
+  letter-spacing: 0.5px;
+  text-align: center;
+  margin-bottom: 3px;
+}
+
+.boss-track {
+  width: 100%;
+  height: 8px;
+  background: #1e293b;
+  border: 2px solid #111827;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+#boss-fill {
+  width: 100%;
+  height: 100%;
+  background: #ef4444;
+  transform-origin: left center;
+  transition: transform 0.12s ease;
+}
+
+.btn-super {
+  background: #38bdf8;
+}
+
+.btn-super[hidden] { display: none; }
+
+.wave-banner {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  background: #ef4444;
+  color: #fde047;
+  border: 3.5px solid #111827;
+  border-radius: 15px;
+  box-shadow: 0 4px 0 #111827;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 24px;
+  letter-spacing: 0.8px;
+  -webkit-text-stroke: 5px #111827;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #111827;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 11;
+  animation: bannerPop 0.3s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.wave-banner[hidden] {
+  display: none;
+}
+
+@keyframes bannerPop {
+  0% { transform: translateX(-50%) scale(0.5); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+/* Cartoon Game Over Screen */
+.gameover-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  z-index: 20;
+  padding: 16px;
+}
+
+.gameover-overlay[hidden] {
+  display: none;
+}
+
+.gameover-card {
+  width: min(390px, 94vw);
+  padding: 24px 22px 22px;
+  background: #fffbeb;
+  border: 4.5px solid #111827;
+  border-radius: 26px;
+  box-shadow: 0 9px 0 #111827;
+  text-align: center;
+  animation: cardPop 0.28s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes cardPop {
+  0% { transform: scale(0.65) rotate(-3deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.gameover-title {
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: clamp(36px, 8vw, 48px);
+  font-weight: 400;
+  letter-spacing: 1.4px;
+  color: #ef4444;
+  -webkit-text-stroke: 8px #111827;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #111827;
+  margin-bottom: 16px;
+}
+
+.gameover-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.go-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 3.5px solid #111827;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #111827;
+}
+
+.go-stat.go-score { background: #fde047; }
+.go-stat.go-best { background: #fed7aa; }
+.go-stat.go-buildings { background: #bbf7d0; }
+.go-stat.go-wave { background: #e9d5ff; }
+
+.go-label {
+  font-family: "Fredoka", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  letter-spacing: 0.6px;
+}
+
+.go-stat strong {
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 26px;
+  font-weight: 400;
+  color: #111827;
+  line-height: 1.05;
+}
+
+.retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 22px;
+  background: #4ade80;
+  color: #ffffff;
+  border: 4px solid #111827;
+  border-radius: 18px;
+  box-shadow: 0 6px 0 #111827;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: 1.2px;
+  -webkit-text-stroke: 6px #111827;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #111827;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+}
+
+.retry-btn:hover {
+  background: #22c55e;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 #111827;
+}
+
+.retry-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #111827;
+}
+
+.retry-icon {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  font-size: 26px;
+}
+
+.icon-btn {
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  background: #fffbeb;
+  border: 3.5px solid #111827;
+  border-radius: 15px;
+  box-shadow: 0 4px 0 #111827;
+  font-size: 21px;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.icon-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #111827;
+}
+
+.controls-hint {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: 96vw;
+  padding: 5px 12px;
+  background: rgba(255, 251, 235, 0.92);
+  border: 2.5px solid #111827;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #111827;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.hint-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #111827;
+  font-family: "Fredoka", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+
+.hint-chip kbd {
+  display: inline-block;
+  background: #fde047;
+  color: #111827;
+  border: 2px solid #111827;
+  border-radius: 5px;
+  box-shadow: 0 1.5px 0 #111827;
+  padding: 0 5px;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+}
+
+/* Comic 3D-projected popups (compact, crisp, never covers the screen!) */
+.comic-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: "Lilita One", "Fredoka", sans-serif;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.8px;
+  color: #fde047;
+  -webkit-text-stroke: 5px #111827;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #111827;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  animation: comicPop 0.72s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
+}
+
+.comic-pop.big {
+  font-size: 30px;
+  color: #fb923c;
+  -webkit-text-stroke: 6px #111827;
+  text-shadow: 0 3px 0 #111827;
+}
+
+.comic-pop.car {
+  font-size: 22px;
+  color: #7dd3fc;
+  -webkit-text-stroke: 5px #111827;
+}
+
+.comic-pop.tree {
+  font-size: 20px;
+  color: #86efac;
+  -webkit-text-stroke: 4.5px #111827;
+}
+
+.comic-pop.hurt {
+  font-size: 25px;
+  color: #ef4444;
+  -webkit-text-stroke: 5.5px #111827;
+}
+
+.comic-pop.heal {
+  font-size: 21px;
+  color: #4ade80;
+  -webkit-text-stroke: 5px #111827;
+}
+
+@keyframes comicPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(var(--rot, -6deg));
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -85%) scale(1.22) rotate(var(--rot, -6deg));
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -140%) scale(1.0) rotate(var(--rot, -6deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -195%) scale(0.85) rotate(var(--rot, -6deg));
+  }
+}
+
+/* Touch controls (shown on touch devices or narrow screens) */
+.touch-controls {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+  .touch-controls {
+    display: block;
+  }
+  .controls-hint {
+    display: none;
+  }
+}
+
+/* Portrait & compact screen responsive HUD (zero overlap on phones/vertical viewports!) */
+@media (orientation: portrait), (max-width: 680px) {
+  .hud {
+    gap: 6px;
+  }
+  .hud-left {
+    gap: 4px;
+  }
+  .stat-group {
+    padding: 4px 9px;
+    font-size: 16px;
+    gap: 6px;
+    border-width: 2.5px;
+    border-radius: 11px;
+  }
+  .stat-icon {
+    font-size: 14px;
+  }
+  .combo-pill,
+  .ride-pill {
+    padding: 3px 8px 4px;
+    font-size: 13px;
+    border-width: 2.5px;
+    -webkit-text-stroke: 2.5px #111827;
+  }
+  .vitals-card {
+    width: 158px;
+    padding: 5px 8px 6px;
+    gap: 4px;
+    border-width: 2.5px;
+    border-radius: 12px;
+  }
+  .vital-head {
+    font-size: 12.5px;
+  }
+  .vital-mini .vital-head {
+    font-size: 10px;
+  }
+  .meter-track {
+    height: 7px;
+  }
+  .mini-track {
+    height: 5.5px;
+  }
+  .mission-pill {
+    font-size: 11px;
+    padding: 2.5px 7px;
+    border-width: 2px;
+  }
+  .mission-prog {
+    font-size: 10.5px;
+    padding: 0 5px;
+  }
+  .wave-banner {
+    top: 96px;
+    font-size: 17px;
+    padding: 5px 12px;
+    border-width: 3px;
+    -webkit-text-stroke: 4px #111827;
+  }
+  .boss-bar {
+    width: 158px;
+    padding: 4px 8px 5px;
+    border-width: 2.5px;
+    border-radius: 11px;
+  }
+  .comic-pop {
+    font-size: 18px;
+    -webkit-text-stroke: 4px #111827;
+  }
+  .comic-pop.big {
+    font-size: 22px;
+    -webkit-text-stroke: 4.5px #111827;
+  }
+  .comic-pop.hurt {
+    font-size: 20px;
+    -webkit-text-stroke: 4px #111827;
+  }
+  .comic-pop.car,
+  .comic-pop.tree,
+  .comic-pop.heal {
+    font-size: 17px;
+    -webkit-text-stroke: 3.5px #111827;
+  }
+}
+
+/* Full left-half floating drag-anywhere joystick zone! */
+.move-pad {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 55%;
+  height: 62%;
+  touch-action: none;
+}
+
+.joystick-ring {
+  position: fixed;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(17, 24, 39, 0.3);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 0 rgba(17, 24, 39, 0.45);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0.78;
+  transition: opacity 0.12s ease;
+}
+
+.joystick-ring.active {
+  opacity: 1;
+}
+
+.joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fde047;
+  border: 3px solid #111827;
+  box-shadow: 0 3px 0 #111827;
+  transform: translate(0, 0);
+}
+
+.action-pad {
+  pointer-events: auto;
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.action-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3.5px solid #111827;
+  box-shadow: 0 5px 0 #111827;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 9px;
+}
+
+.btn-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.action-btn:active,
+.action-btn.pressed {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #111827;
+}
+
+.btn-punch {
+  background: #fb7185;
+  width: 76px;
+  height: 76px;
+}
+
+.btn-jump {
+  background: #7dd3fc;
+  width: 70px;
+  height: 70px;
+}
+
+/* Local-only Debug Button & Panel (stripped completely from release builds!) */
+.debug-menu {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.debug-menu[hidden],
+.debug-panel[hidden] {
+  display: none !important;
+}
+
+.debug-toggle {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  border: 2.5px solid #38bdf8;
+  box-shadow: 0 3px 0 #0f172a;
+  font-size: 18px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.debug-toggle:active {
+  transform: translateY(2px);
+}
+
+.debug-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2.5px solid #38bdf8;
+  box-shadow: 0 6px 0 rgba(15, 23, 42, 0.75);
+  min-width: 146px;
+}
+
+.debug-title {
+  font-family: "Fredoka", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #38bdf8;
+  text-align: center;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.dbg-btn {
+  font-family: "Fredoka", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1.5px solid #475569;
+  border-radius: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dbg-btn:hover {
+  background: #334155;
+  border-color: #38bdf8;
+}
+
+.dbg-btn.dbg-danger {
+  background: #7f1d1d;
+  border-color: #ef4444;
+}
+
+/* --- Mobile 60 FPS compositing: isolate HUD repaints from the WebGL canvas --- */
+.hud-stack,
+.touch-controls,
+#fx-layer {
+  contain: layout style;
+}
+
+#hp-fill,
+#threat-fill,
+#super-fill,
+#combo-fill,
+#ride-fill,
+#boss-fill {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.stat-group,
+.combo-pill,
+.ride-pill,
+.mission-pill,
+.vitals-card,
+.boss-bar,
+.action-btn,
+.joystick-ring {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.comic-pop {
+  contain: layout style paint;
+  backface-visibility: hidden;
+}
