@@ -62,3 +62,13 @@ Keep the public title **OhMyZilla** and use the existing **Phaser Launcher** pro
 - **No forced reflows**: never read `offsetWidth`/layout in game code; use `pulsePill()` for HUD pops. HUD fills/pills are compositor-layered (`will-change`/`translateZ(0)`).
 - **Mobile budget**: no shadow-map pass, DPR starts `0.9` with adaptive drop (floor `0.8`) and recovery, `SHOW_DISTANCE = 52`, max `8` active enemies, lean skyscrapers (6–8 floors), red outlines only on big enemy parts.
 - **Local debug menu** (`🛠️`, `#debug-menu` between `<!-- local-debug-start/end -->`): local hosts only, stripped and asserted absent in both release builds. `?fps=1` shows `FPS · enemies · draw calls · update ms · render ms · DPR`; `?stress=1` keeps a crowded fight alive for benchmarking.
+
+## Poki retention and controls
+
+- For every playtest, preserve once-per-gameplay milestones for the first input, movement source (WASD, arrows, joystick), actual movement, attack source (keyboard, mouse, touch), actual attack contact and player-caused building destruction. Keep enemy destruction, stomps and passive damage out of direct attack measurements.
+- Record control outcomes at 5, 15 and 30 active seconds and the first gameplay interruption. A pause, blur or hidden tab is an interruption. Use Poki duration data for quits. Track mission, wave, survival, retry and active playtime through six minutes and beyond.
+- Verify event timing, deduplication, pause/resume and standalone SDK stripping before packaging. Use fixed labels, avoid raw input streams and player identifiers. Compare under-two-minute exits and six-minute average playtime by device when data is available.
+
+## Git workflow
+
+- After each completed project change, commit the related files on `main` and push to `origin/main`. Keep unrelated workspace changes out of the commit.

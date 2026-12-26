@@ -1,6 +1,6 @@
 "use strict";
 
-const SEVEN_MINUTES_MS = 7 * 60 * 1000;
+const PLAY_SECONDS = [5, 15, 30, 60, 120, 180, 300, 360, 420, 600];
 
 class PokiPlatform {
   constructor(sdk, page = document, host = window) {
@@ -10,6 +10,10 @@ class PokiPlatform {
     this.milestones = new Set();
     this.focused = true;
     this.activePlayMs = 0;
+    this.nextCheckpoint = 0;
+    this.attackState = "no-press";
+    this.moveState = "no-input";
+    this.firstStop = true;
     this.interacted = false;
     this.paused = false;
     this.ready = false;
@@ -64,6 +68,7 @@ class PokiPlatform {
   firstInput() {
     if (!this.sdk || this.interacted) return;
     this.interacted = true;
+    this.milestone("controls", "first-input", "received");
     this.reportGameplay();
   }
 
@@ -77,8 +82,13 @@ class PokiPlatform {
     const active = Boolean(this.interacted && this.focused && !this.paused && !this.page.hidden);
     if (!this.ready || active === Boolean(this.active)) return;
     this.active = active;
-    this.send(active ? "gameplayStart" : "gameplayStop");
     this.trackActivePlaytime(active);
+    if (!active && this.firstStop) {
+      this.firstStop = false;
+      this.controlSnapshot("first-stop");
+      this.milestone("interruption", "first-stop", this.paused ? "paused" : this.page.hidden ? "hidden" : "blur");
+    }
+    this.send(active ? "gameplayStart" : "gameplayStop");
   }
 
   trackActivePlaytime(active) {
@@ -86,14 +96,51 @@ class PokiPlatform {
     if (this.activeSince !== undefined) this.activePlayMs += now - this.activeSince;
     this.activeSince = active ? now : undefined;
     clearTimeout(this.playtimeTimer);
-    if (this.activePlayMs >= SEVEN_MINUTES_MS) {
-      this.milestone("playtime", "7-minutes", "reached");
-    } else if (active) {
+    while (this.activePlayMs >= PLAY_SECONDS[this.nextCheckpoint] * 1000) {
+      const seconds = PLAY_SECONDS[this.nextCheckpoint++];
+      const label = seconds < 60 ? seconds + "-seconds" : seconds === 60 ? "1-minute" : seconds / 60 + "-minutes";
+      this.milestone("playtime", label, "reached");
+      if (seconds <= 30) this.controlSnapshot(label);
+    }
+    if (active && this.nextCheckpoint < PLAY_SECONDS.length) {
       this.playtimeTimer = setTimeout(
         () => this.trackActivePlaytime(this.active),
-        SEVEN_MINUTES_MS - this.activePlayMs
+        PLAY_SECONDS[this.nextCheckpoint] * 1000 - this.activePlayMs
       );
     }
+  }
+
+  controlSnapshot(label) {
+    this.milestone("attack", label, this.attackState);
+    this.milestone("movement", label, this.moveState);
+    const walked = this.moveState === "moved";
+    const hit = this.attackState === "hit";
+    this.milestone("onboarding", label, walked ? (hit ? "both" : "move-only") : (hit ? "hit-only" : "neither"));
+  }
+
+  movePressed(source) {
+    if (this.moveState !== "no-input") return;
+    this.moveState = "input-only";
+    this.milestone("controls", "first-move", source);
+  }
+
+  moved() {
+    if (this.moveState !== "input-only") return;
+    this.moveState = "moved";
+    this.milestone("controls", "one-unit", "moved");
+  }
+
+  attackPressed(source) {
+    if (this.attackState === "no-press") {
+      this.attackState = "pressed-without-hit";
+      this.milestone("controls", "first-attack", source);
+    }
+  }
+
+  attackHit(target) {
+    if (this.attackState !== "pressed-without-hit") return;
+    this.attackState = "hit";
+    this.milestone("combat", "first-hit", target);
   }
 
   measure(category, value, action) {

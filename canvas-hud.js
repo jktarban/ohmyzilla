@@ -175,7 +175,14 @@ window.createCanvasHUD = function (renderer, mobile) {
       mesh.visible = rect.width > 0 && rect.height > 0;
       for (const bar of bars) bar.mesh.visible = mesh.visible;
       if (!mesh.visible) {
+        if (root.id === "evolution") card.hidePowers();
         panel.repaint = true;
+        continue;
+      }
+      if (root.id === "evolution") {
+        mesh.visible = false;
+        if (panel.repaint) card.showPowers(root, rect);
+        panel.repaint = false;
         continue;
       }
       if (panel.dialog) {
@@ -254,7 +261,7 @@ window.createCanvasHUD = function (renderer, mobile) {
 
   const panelSelector = [
     ".stat-group", ".combo-pill", ".ride-pill", ".mission-pill", ".vitals-card",
-    ".boss-bar", ".controls-hint", ".action-pad", ".gameover-card",
+    "#evolution", ".boss-bar", ".controls-hint", ".action-pad", ".gameover-card",
   ].join(", ");
   document.querySelectorAll(panelSelector).forEach(root => {
     addPanel(root, 20);
@@ -368,6 +375,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     }
     animateEffects(now);
     card.animate(now);
+    card.animatePowers(now);
     for (const panel of panels) {
       const { mesh } = panel;
       if (!mesh.visible) continue;

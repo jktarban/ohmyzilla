@@ -3,6 +3,16 @@
 // English keys are also the fallback. Columns follow the language order below.
 const gameLanguages = ["en", "fr", "it", "de", "es", "tr", "pt", "ru", "zh", "ja", "ko"];
 const gameTranslations = new Map(`
+Hold to smash|Maintiens pour frapper|Tieni premuto|Gedrückt halten|Mantén pulsado|Basılı tut|Segure para bater|Зажми для удара|按住攻击|長押しで攻撃|길게 눌러 공격
+Smash a building|Détruis un immeuble|Abbatti un edificio|Zerstöre ein Haus|Derriba un edificio|Bir bina yık|Derrube um prédio|Снеси здание|摧毁一栋楼|ビルを壊す|건물 하나 파괴
++{0} damage|+{0} dégâts|+{0} danni|+{0} Schaden|+{0} daño|+{0} hasar|+{0} dano|+{0} урона|伤害 +{0}|威力 +{0}|피해 +{0}
++{0}% reach|+{0}% portée|+{0}% portata|+{0}% Radius|+{0}% alcance|+{0}% menzil|+{0}% alcance|+{0}% радиус|范围 +{0}%|範囲 +{0}%|범위 +{0}%
++{0}% charge|+{0}% charge|+{0}% carica|+{0}% Ladung|+{0}% carga|+{0}% şarj|+{0}% carga|+{0}% заряд|充能 +{0}%|充填 +{0}%|충전 +{0}%
+Max level|Niv. max|Liv. max|Max. Stufe|Nivel máx.|En yüksek|Nível máx.|Макс. ур.|已满级|最大レベル|최고 레벨
+Choose a power|Choisis un pouvoir|Scegli un potere|Wähle eine Kraft|Elige un poder|Bir güç seç|Escolha um poder|Выбери силу|选择能力|能力を選択|능력 선택
+Power jab|Poing puissant|Pugno potente|Krafthieb|Puño potente|Güçlü yumruk|Soco forte|Мощный удар|重拳|強打|강펀치
+Tail reach|Queue allongée|Coda lunga|Langer Schwanz|Cola larga|Uzun kuyruk|Cauda longa|Длинный хвост|长尾横扫|しっぽ拡大|꼬리 범위 증가
+Faster super|Super rapide|Super veloce|Turbo-Super|Súper rápido|Hızlı süper|Super rápido|Быстрый супер|快速充能|必殺加速|필살기 가속
 Move & Climb|Bouger & Grimper|Muoviti & Scala|Laufen & Klettern|Mover y Trepar|Hareket ve Tırman|Mover e Escalar|Движение и подъём|移动与攀爬|移動＆登る|이동 및 오르기
 Bowl Over {0} Targets|Renverse {0} cibles|Travolgi {0} bersagli|Wirf {0} Ziele um|Derriba {0} objetivos|{0} hedefi devir|Derrube {0} alvos|Сбей {0} целей|撞倒{0}个目标|標的を{0}個なぎ倒せ|표적 {0}개 쓰러뜨리기
 Flatten {0} in One Roll|Rase {0} bâtiments en une roulade|Radi al suolo {0} edifici in una rotolata|Walze {0} Gebäude in einer Rolle platt|Aplasta {0} edificios en una rodada|Tek yuvarlanışta {0} bina yık|Achate {0} prédios numa rolada|Снеси {0} зданий за один перекат|一次翻滚夷平{0}栋建筑|一度のローリングで建物を{0}棟つぶせ|한 번 굴러 건물 {0}개 무너뜨리기

@@ -1021,3 +1021,57 @@ body {
 .canvas-ui :is(.action-btn, .retry-btn, .pause-btn, #hp-fill, #threat-fill, #super-fill, #boss-fill) {
   transition: none;
 }
+
+/* Invisible native hit targets match the 480 × 174 power artwork in run-card.js. */
+.canvas-ui > #evolution { opacity: 0; }
+#evolution:not([hidden]) {
+  position: absolute;
+  z-index: 14;
+  left: 50%;
+  bottom: max(15%, 82px);
+  transform: translateX(-50%);
+  width: min(96vw, 510px, calc((100vh - 186px) * 2.6));
+  aspect-ratio: 480 / 174;
+  display: flex;
+  padding: 0;
+  box-sizing: border-box;
+  align-items: flex-end;
+  pointer-events: none;
+}
+#evolution strong { position: absolute; top: 0; }
+#evolution button {
+  width: 32.91667%;
+  height: 62%;
+  padding: 0;
+  border: none;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#evolution button:first-of-type { margin-left: 0.625%; }
+@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+  #evolution:not([hidden]) {
+    bottom: max(120px, 15vh);
+    width: min(96vw, 510px, max(290px, calc((100vh - 220px) * 2.6)));
+  }
+}
+@media (max-height: 339px) and (orientation: landscape) {
+  #evolution:not([hidden]) {
+    width: min(94vw, 410px, max(275px, calc((100vh - 197px) * 2.6)));
+    bottom: 106px;
+  }
+  .joystick-ring:not(.active) { width: 78px; height: 78px; bottom: 18px; }
+  .action-pad { bottom: 18px; }
+}
+@media (max-height: 299px) and (orientation: landscape) {
+  #evolution:not([hidden]) {
+    width: min(94vw, 396px);
+    aspect-ratio: 480 / 66;
+    bottom: 89px;
+  }
+  #evolution button { height: 100%; }
+  .action-pad { bottom: 12px; }
+  .action-pad .action-btn { width: 60px; height: 60px; }
+  .joystick-ring:not(.active) { width: 62px; height: 62px; bottom: 12px; }
+}
+#game:has(#evolution:not([hidden])) .debug-menu { visibility: hidden; }

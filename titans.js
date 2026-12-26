@@ -407,7 +407,7 @@
       this.marker.rotation.x = -Math.PI / 2;
       this.marker.visible = false;
       scene.add(this.marker);
-      this.result = { isBoss: true };
+      this.result = { isBoss: true, isTitan: true };
       this.slot = {};
       this.bag = [];
       this.lastIndex = -1;
@@ -498,11 +498,13 @@
 
     sphereHit(x, y, z, radius, damage, onHit) {
       const boss = this.active;
-      if (!boss) return;
+      if (!boss) return false;
       const dy = Math.max(0, boss.y - 1.6 - y, y - (boss.y + 12));
       if (Math.hypot(x - boss.x, dy, z - boss.z) <= boss.spec.radius + radius) {
         this.damage(damage, onHit);
+        return true;
       }
+      return false;
     }
 
     beamHit(x, z, fx, fz, length, width, damage, onHit) {

@@ -460,11 +460,13 @@
     }
 
     launchEnemiesInSphere(x, y, z, radius, damage, dirX, dirZ, onHit, flyersOnly = false) {
-      if (!flyersOnly || this.titans.active?.spec.altitude) this.titans.sphereHit(x, y, z, radius, damage, onHit);
+      let connected = false;
+      if (!flyersOnly || this.titans.active?.spec.altitude) connected = this.titans.sphereHit(x, y, z, radius, damage, onHit);
       for (const enemy of this.pool) {
         if (!enemy.active || enemy.launchTime > 0 || (flyersOnly && !enemy.spec.fly)) continue;
         const ey = enemy.spec.fly ? enemy.y : enemy.y + 1.4;
         if (Math.hypot(enemy.x - x, (ey - y) * 0.72, enemy.z - z) > enemy.spec.radius + radius) continue;
+        connected = true;
         const radial = dirX === 0 && dirZ === 0;
         const pushX = radial ? enemy.x - x : dirX;
         const pushZ = radial ? enemy.z - z : dirZ;
@@ -472,6 +474,7 @@
         const result = this.damageEnemy(enemy, damage);
         if (result) onHit(result);
       }
+      return connected;
     }
 
     updateLaunchedEnemy(enemy, dt, world) {

@@ -330,5 +330,115 @@ window.createRunCard = function (sprite, begin, density) {
     button.addEventListener("pointercancel", () => { pressed = null; });
   }
   window.addEventListener("pointerup", () => { pressed = null; });
-  return { show, animate, hide };
+  // The power picker uses the same ink, font, and spring as the run card.
+  // Its three independent sprites share their positions with live HTML buttons.
+  const powerTitle = sprite(24);
+  const choices = [sprite(25), sprite(25), sprite(25)];
+  const powerColors = [
+    ["#fff89d", "#ffb724", "#e86d18"],
+    ["#b5ff79", "#41dc78", "#119866"],
+    ["#a5fcff", "#43d8ff", "#2681ec"],
+  ];
+  const emblems = [
+    "M-19 4 L-22 -7 L-14 -14 L-5 -13 L0 -17 L10 -15 L18 -7 L18 6 L11 12 L10 18 L-10 18 L-11 10Z",
+    "M-26 10 Q-2 16 17 -16 L19 -4 L28 -6 L21 4 L24 10 L14 10 Q0 26 -26 10Z",
+    "M2 -22 L-17 3 L-4 3 L-9 22 L18 -6 L5 -6 L12 -22Z",
+  ];
+  let powerStart = 0, powerX, powerY, powerUnit, powerRoot, compact;
+  const powerButtons = document.querySelectorAll("#evolution button");
+  const offsets = [0, 0, 0];
+  let hot = null, down = null;
+  for (const button of powerButtons) {
+    button.addEventListener("pointerenter", () => { hot = button; });
+    button.addEventListener("pointerleave", () => { hot = null; });
+    button.addEventListener("pointerdown", () => { down = button; });
+    button.addEventListener("lostpointercapture", () => { down = null; });
+    button.addEventListener("pointerup", () => { down = null; });
+  }
+
+  function drawPowerChoice(mesh, button, i) {
+    const ctx = begin(mesh, 158, compact ? 65 : 110);
+    const [light, main, dark] = powerColors[i];
+    const effect = button.dataset.effect;
+    if (compact) {
+      rect(ctx, 5, 8, 148, 54, 12, ink, 4);
+      rect(ctx, 5, 4, 148, 54, 12, gradient(ctx, 4, 54, light, main), 4);
+      text(ctx, button.textContent, 79, 19, 21, 134, ink);
+      rect(ctx, 19, 32, 120, 21, 9, ink);
+      text(ctx, effect, 79, 42, 17, 108, cream);
+      return;
+    }
+    rect(ctx, 5, 15, 148, 91, 18, ink, 5);
+    rect(ctx, 5, 9, 148, 91, 18, dark, 5);
+    rect(ctx, 8, 10, 142, 82, 14, gradient(ctx, 10, 76, light, main));
+    rect(ctx, 14, 13, 130, 6, 3, "#ffffffa8");
+    ctx.save();
+    ctx.translate(79, 33);
+    ctx.scale(0.75, 0.67);
+    ctx.rotate(-0.11);
+    path(ctx, "M-48 5 L-28 -2 L-39 -17 L-14 -10 L-3 -28 L9 -11 L39 -20 L29 -3 L49 5 L22 10 L25 21 L-14 18 L-42 22 L-27 9Z", "#fffbd9", 4);
+    path(ctx, emblems[i], ["#ff5845", "#159d5c", "#ffde25"][i], 5);
+    if (i === 0) {
+      path(ctx, "M-13 -12 L-11 -3 M-4 -13 L-2 -4 M5 -12 L7 -4 M-11 10 L11 10", ink, 2.5);
+      rect(ctx, -7, 12, 14, 4, 1, "#fffbd9");
+    }
+    if (i === 1) path(ctx, "M-11 8 L-8 0 L-3 6 L2 -6 L7 1 L12 -13 L15 -6", "#40e7ff", 3);
+    ctx.restore();
+    text(ctx, button.textContent, 79, 65, 20, 134, ink);
+    rect(ctx, 25, 77, 108, 20, 9, ink);
+    text(ctx, effect, 79, 87, 15, 96, cream);
+  }
+
+  function showPowers(element, bounds) {
+    if (powerRoot !== element) powerStart = performance.now();
+    powerRoot = element;
+    compact = bounds.height < bounds.width * 0.2;
+    powerUnit = bounds.width / 480;
+    powerX = bounds.x + bounds.width / 2;
+    powerY = bounds.y;
+    const ctx = begin(powerTitle, 490, 78);
+    powerTitle.visible = !compact;
+
+    ctx.translate(245, 31);
+    ctx.rotate(-0.017);
+    const title = element.querySelector("strong").textContent;
+    text(ctx, title, 0, 3, 36, 348, cream, 13);
+    text(ctx, title, 0, 0, 36, 348, gradient(ctx, -16, 34, "#fffba4", "#ffaf00"), 7);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 207, 4);
+      ctx.rotate(side * 0.26);
+      path(ctx, "M0 -22 L5 -6 L20 0 L5 5 L0 22 L-5 5 L-20 0 L-5 -6Z", "#fff06b", 6);
+      ctx.restore();
+    }
+    powerButtons.forEach((button, i) => drawPowerChoice(choices[i], button, i));
+  }
+
+  function hidePowers() {
+    if (!powerRoot) return;
+    powerRoot = hot = down = null;
+    powerTitle.visible = false;
+    for (const choice of choices) choice.visible = false;
+    offsets.fill(0);
+  }
+
+  function animatePowers(now) {
+    if (!powerRoot) return;
+    const t = motion.matches ? 2 : Math.max(0, (now - powerStart) / 1000);
+    const intro = Math.min(1.02, pop(t / 0.26));
+    powerTitle.position.set(powerX, -powerY - (35 - 4 * (1 - intro) + Math.sin(t * 3) * 1.0) * powerUnit, -1);
+    powerTitle.scale.set(490 * powerUnit * intro, 78 * powerUnit * intro, 1);
+    for (let i = 0; i < 3; i++) {
+      const button = powerButtons[i];
+      const goal = button.disabled ? 0 : down === button ? -3 : hot === button || document.activeElement === button ? 4 : 0;
+      offsets[i] += (goal - offsets[i]) * (motion.matches ? 1 : 0.33);
+      const bounce = Math.min(1.02, pop((t - i * 0.055) / 0.28));
+      const mesh = choices[i];
+      const scale = powerUnit * bounce * (1 + offsets[i] * 0.002);
+      mesh.position.set(powerX + (i - 1) * 158 * powerUnit, -powerY - ((compact ? 33 : 118) + (1 - bounce) * 15 - offsets[i]) * powerUnit, -1);
+      mesh.scale.set(158 * scale, (compact ? 65 : 110) * scale, 1);
+      mesh.rotation.z = (1 - i) * 0.045 * (1 - bounce);
+    }
+  }
+  return { show, animate, hide, showPowers, hidePowers, animatePowers };
 };
