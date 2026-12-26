@@ -17,6 +17,7 @@
   <script defer src="audio.js"></script>
   <script defer src="voxel-toon.js"></script>
   <script defer src="world.js"></script>
+  <script defer src="titans.js"></script>
   <script defer src="enemies.js"></script>
   <script defer src="run-card.js"></script>
   <script defer src="canvas-hud.js"></script>
@@ -72,7 +73,7 @@
                   <span class="vital-head"><span>⚡</span><span id="wave-label">WAVE 1</span></span>
                   <div class="meter-track mini-track"><div id="threat-fill"></div></div>
                 </div>
-                <div id="super-pill" class="vital-mini super-pill" title="Atomic Breath" data-localize="title">
+                <div id="super-pill" class="vital-mini super-pill" title="Super Move" data-localize="title">
                   <span class="vital-head"><span>☢️</span><span id="super-label" data-localize>SUPER</span></span>
                   <div class="meter-track mini-track"><div id="super-fill"></div></div>
                 </div>
@@ -87,7 +88,7 @@
           </div>
 
           <div id="boss-bar" class="boss-bar" hidden>
-            <div class="boss-label">👑 <span id="boss-name" data-localize>MEGA BOSS</span></div>
+            <div class="boss-label">👑 <span id="boss-name" data-localize>MINIBOSS</span></div>
             <div class="boss-track"><div id="boss-fill"></div></div>
           </div>
         </div>
@@ -138,7 +139,7 @@
     <div id="controls-hint" class="controls-hint" aria-live="polite">
       <span class="hint-chip"><kbd>WASD</kbd> <span data-localize>Move &amp; Climb</span></span>
       <span class="hint-chip"><kbd data-localize>SPACE</kbd> <span data-localize>Jump / Roof Stomp</span></span>
-      <span class="hint-chip"><kbd data-localize>CLICK</kbd> / <kbd>J</kbd> <span data-localize>Punch Layer</span></span>
+      <span class="hint-chip"><kbd data-localize>CLICK</kbd> / <kbd>J</kbd> <span data-localize>Jab / Tail Whip</span></span>
       <span class="hint-chip"><kbd>Q</kbd><kbd>E</kbd> <span data-localize>Rotate Cam</span></span>
     </div>
 
@@ -163,7 +164,7 @@
             <rect x="38" y="48" width="7" height="7" fill="#fef9c3" stroke="#111827" stroke-width="3"/>
           </svg>
         </button>
-        <button id="btn-punch" class="action-btn btn-punch" type="button" aria-label="Punch" data-localize="aria-label">
+        <button id="btn-punch" class="action-btn btn-punch" type="button" aria-label="Jab / Tail Whip" data-localize="aria-label">
           <svg class="btn-svg" viewBox="0 0 64 64" aria-hidden="true">
             <!-- Comic impact starburst behind fist -->
             <polygon points="48,8 52,18 62,16 54,25 62,34 51,33 50,44 43,35 36,41 39,30 30,24 41,21" fill="#fde047" stroke="#111827" stroke-width="3.2" stroke-linejoin="miter"/>
@@ -184,12 +185,16 @@
       <div id="debug-panel" class="debug-panel" hidden>
         <div class="debug-title">LOCAL DEBUG</div>
         <button id="dbg-crowded" class="dbg-btn" type="button">👾 Crowded (12E)</button>
-        <button id="dbg-boss" class="dbg-btn" type="button">👑 Mega Boss</button>
+        <button id="dbg-boss" class="dbg-btn" type="button">👑 Miniboss</button>
+        <button id="dbg-titan" class="dbg-btn" type="button">Cycle Titans</button>
+        <button id="dbg-airport" class="dbg-btn" type="button">Warp Airport</button>
         <button id="dbg-ride" class="dbg-btn" type="button">🛹 Cycle Ride</button>
         <button id="dbg-super" class="dbg-btn" type="button">☢️ Random Super</button>
         <button id="dbg-bait" class="dbg-btn" type="button">Set Up Boss Charge</button>
         <button id="dbg-goal" class="dbg-btn" type="button">Set Up Tank Goal</button>
         <button id="dbg-wall-hit" class="dbg-btn" type="button">Set Up Tank Wall Hit</button>
+        <button id="dbg-mountain" class="dbg-btn" type="button">Warp Mountain</button>
+        <button id="dbg-spin" class="dbg-btn" type="button">Tail Slam Super</button>
         <button id="dbg-roll" class="dbg-btn" type="button">Zilla Roll</button>
         <button id="dbg-district" class="dbg-btn" type="button">Cycle New Areas</button>
         <button id="dbg-heal" class="dbg-btn" type="button">❤️ Full HP</button>

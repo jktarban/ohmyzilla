@@ -22,6 +22,7 @@
   const missionTextEl = document.getElementById("mission-text");
   const missionProgEl = document.getElementById("mission-prog");
   const bossBarEl = document.getElementById("boss-bar");
+  const bossNameEl = document.getElementById("boss-name");
   const bossFillEl = document.getElementById("boss-fill");
   const hpPill = document.getElementById("hp-pill");
   const hpValueEl = document.getElementById("hp-value");
@@ -672,61 +673,84 @@
     }
   }
 
-  // --- Atomic Breath Super Meter ---
-  let superCharge = 0;
-  let atomicBreathTimer = 0;
-  let atomicTickTimer = 0;
-  let rollingSuper = false;
-  let rollFlattened = 0;
-  let superHudActive = false;
-  let superHudRolling = false;
+  // --- Shared super meter. Only a full charge can launch the aerial spin. ---
+  const SUPER_LABELS = { beam: "ATOMIC BLAST!", roll: "ZILLA ROLL!", spin: "TAIL SLAM!" };
   const SUPER_DURATION = 2.2;
   const ROLL_SPEED = 25;
+  const WHIP_DURATION = 0.25;
+  const SPIN_LAUNCH_SPEED = 28;
+  const SPIN_AIR_TIME = 2 * SPIN_LAUNCH_SPEED / 54;
+  const SLAM_RECOVERY = 0.42;
+  const SPIN_TURNS = 4;
+  const SLAM_COLORS = [0x22d3ee, 0xe0f2fe, 0x64748b];
+  let superCharge = 0;
+  let superTimer = 0;
+  let activeSuper = null;
+  let atomicTickTimer = 0;
+  let rollFlattened = 0;
+  let spinElapsed = 0;
+  let spinTrailTimer = 0;
+  let spinLandingYaw = 0;
+  let superHudMove = null;
 
   function addSuperCharge(amount) {
-    if (atomicBreathTimer > 0 || player.dead) return;
+    if (superTimer > 0 || player.dead || superCharge >= 100) return;
     superCharge = Math.min(100, superCharge + amount);
+    // A full meter starts the move on the next simulation tick.
     updateSuperHUD();
-    // Auto-activate Atomic Breath the instant the meter hits 100%!
-    if (superCharge >= 100) {
-      triggerAtomicBreath();
-    }
   }
 
   function updateSuperHUD() {
-    const pct = atomicBreathTimer > 0 ? Math.max(0, atomicBreathTimer / SUPER_DURATION) : superCharge / 100;
-    hud.setMeter(superFillEl, pct);
-    const active = atomicBreathTimer > 0 || superCharge >= 100;
-    if (active !== superHudActive || (active && rollingSuper !== superHudRolling)) {
-      superHudActive = active;
-      superHudRolling = rollingSuper;
-      superPill.classList.toggle("ready", active);
-      superLabelEl.textContent = active ? T(rollingSuper ? "ZILLA ROLL!" : "ATOMIC BLAST!") : T("SUPER");
+    const duration = activeSuper === "spin" ? SPIN_AIR_TIME + SLAM_RECOVERY : SUPER_DURATION;
+    hud.setMeter(superFillEl, activeSuper ? superTimer / duration : superCharge / 100);
+    if (superHudMove !== activeSuper) {
+      superHudMove = activeSuper;
+      superPill.classList.toggle("ready", !!activeSuper);
+      superLabelEl.textContent = T(SUPER_LABELS[activeSuper] || "SUPER");
     }
   }
 
-  function triggerAtomicBreath(forceRoll) {
-    if (player.dead || superCharge < 100 || atomicBreathTimer > 0) return;
+  function triggerSuper(move) {
+    if (player.dead || isPaused || superCharge < 100 || activeSuper || player.whipTimer > 0) return;
+    const choice = Math.random();
+    activeSuper = move ?? (choice < 1 / 3 ? "beam" : choice < 2 / 3 ? "roll" : "spin");
     superCharge = 0;
-    atomicBreathTimer = SUPER_DURATION;
-    rollingSuper = forceRoll ?? Math.random() < 0.5;
-    if (rollingSuper) {
+    superTimer = SUPER_DURATION;
+    atomicTickTimer = 0;
+    if (activeSuper !== "beam") {
+      player.climbing = false;
+      player.climbBuilding = null;
+      player.punchTimer = 0;
+      player.stompQueued = false;
+      player.vy = 0;
+    }
+    if (activeSuper === "roll") {
       rollFlattened = 0;
       if (currentMission?.type === "roll" && !missionTransitioning) {
         currentMission.count = 0;
         updateMissionHUD();
       }
-      player.climbing = false;
-      player.climbBuilding = null;
-      player.vy = 0;
+      audio.playStackLand();
+    } else if (activeSuper === "spin") {
+      superTimer = SPIN_AIR_TIME + SLAM_RECOVERY;
+      spinElapsed = 0;
+      spinTrailTimer = 0;
+      player.grounded = false;
+      player.standingBuilding = null;
+      player.airbornePeakY = player.y;
+      player.vy = SPIN_LAUNCH_SPEED;
+      player.squashY = 1.25;
+      player.squashXZ = 0.8;
+      audio.playJump();
+      spawnDustPuffs(player.x, player.y, player.z, 6, 2.2, 2, 0x99f6e4);
+      spawnShockwave(player.x, player.y + 0.15, player.z, 6, 0x22d3ee);
+    } else {
+      audio.playAtomicBreath();
     }
-    atomicTickTimer = 0;
-    player.roarTimer = 2.2;
+    player.roarTimer = superTimer;
     updateSuperHUD();
-    if (rollingSuper) audio.playStackLand();
-    else audio.playAtomicBreath();
     camShake = Math.max(camShake, 0.7);
-    fovKick = Math.max(fovKick, 5.0);
+    fovKick = Math.max(fovKick, 5);
   }
 
   // --- Zilla Rides (Skateboard, Jetpack, Mega Pogo, Bulldozer) ---
@@ -906,7 +930,7 @@
   }
 
   function hurtPlayer(damage, hx, hy, hz) {
-    if (player.invulnTimer > 0 || player.dead) return;
+    if (player.invulnTimer > 0 || player.dead || activeSuper === "spin") return;
     player.hp = Math.max(0, player.hp - damage);
     player.invulnTimer = 0.55;
     player.squashY = 0.75;
@@ -919,7 +943,12 @@
     spawnDebrisBurst(hx, hy, hz, 10, [0xef4444, 0xfef08a, 0x22c55e], 0.9, 10, [0.3, 0.65]);
 
     if (player.hp <= 0) {
-      atomicBreathTimer = 0;
+      superTimer = 0;
+      activeSuper = null;
+      superCharge = 0;
+      updateSuperHUD();
+      player.whipTimer = 0;
+      zilla.tailArc.visible = false;
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
@@ -991,6 +1020,11 @@
     player.hp = player.maxHp;
     player.invulnTimer = 1.4;
     player.punchTimer = 0;
+    player.punchCooldown = 0;
+    player.punchSide = 1;
+    player.jabs = 0;
+    player.whipTimer = 0;
+    zilla.tailArc.visible = false;
     player.stompQueued = false;
     player.climbing = false;
     player.climbBuilding = null;
@@ -1025,8 +1059,8 @@
     }
     clearRide();
     superCharge = 0;
-    atomicBreathTimer = 0;
-    rollingSuper = false;
+    superTimer = 0;
+    activeSuper = null;
     zilla.beamGroup.visible = false;
     updateSuperHUD();
     bossBarEl.hidden = true;
@@ -1102,6 +1136,12 @@
   }
 
   const enemies = new window.EnemyManager(scene, {
+    onTitanImpact(x, y, z, radius, color) {
+      audio.playStackLand();
+      spawnShockwave(x, y + 0.15, z, radius, color);
+      spawnDustPuffs(x, y + 0.3, z, IS_MOBILE ? 6 : 10, radius * 0.3, 2.6, 0xd6d3d1);
+      if (Math.hypot(player.x - x, player.z - z) < radius + 10) camShake = Math.max(camShake, 1.25);
+    },
     onLaunchHit(result) {
       handleEnemyHitResult(result, false);
     },
@@ -1160,6 +1200,7 @@
       waveLabelEl.textContent = T("WAVE {0}", info.wave + 1);
       audio.playEnemyAlert();
       pulsePill(threatPill, 180);
+      if (info.spawnedWave.isTitan) spawnComicPopup(player.x, player.y + 5, player.z, T(info.spawnedWave.headline), "big");
     }
   }
 
@@ -1198,6 +1239,8 @@
     punchTimer: 0,
     punchCooldown: 0,
     punchSide: 1,
+    jabs: 0,
+    whipTimer: 0,
     roarTimer: 0,
     airbornePeakY: 0,
     stompQueued: false,
@@ -1250,7 +1293,7 @@
       if (isPaused) return;
       if (code === "Space") triggerJump();
       if (code === "KeyJ" || code === "KeyF" || code === "Enter") triggerPunch();
-      if (code === "ShiftLeft" || code === "ShiftRight" || code === "KeyK") triggerAtomicBreath();
+      if (code === "ShiftLeft" || code === "ShiftRight" || code === "KeyK") triggerSuper();
     }
   });
 
@@ -1412,7 +1455,7 @@
   }
 
   function triggerJump() {
-    if (rollingSuper && atomicBreathTimer > 0) return;
+    if (isPaused || player.dead || activeSuper === "roll" || activeSuper === "spin") return;
     if (player.climbing) {
       // Kick off the wall upward (or vault onto the roof if near the top!)
       const b = player.climbBuilding;
@@ -1473,8 +1516,23 @@
   }
 
   function triggerPunch() {
-    if (rollingSuper && atomicBreathTimer > 0) return;
-    if (player.punchCooldown > 0) return;
+    if (activeSuper === "roll" || activeSuper === "spin") return;
+    if (isPaused || player.dead || player.punchCooldown > 0 || player.whipTimer > 0) return;
+    // The normal finisher stays on the ground. Keep wall and air punches
+    // available, saving a primed whip for the next grounded attack.
+    if (player.jabs === 2 && player.grounded && !player.climbing && !activeSuper) {
+      player.jabs = 0;
+      player.punchSide = 1;
+      player.punchTimer = 0;
+      player.whipTimer = WHIP_DURATION;
+      player.punchCooldown = WHIP_DURATION;
+      player.roarTimer = WHIP_DURATION;
+      player.squashY = 0.82;
+      player.squashXZ = 1.16;
+      audio.playPunchSwing();
+      return;
+    }
+    player.jabs = Math.min(2, player.jabs + 1);
     player.punchCooldown = combo >= 10 ? 0.17 : 0.24;
     player.punchTimer = 0.22;
     player.punchSide *= -1;
@@ -1539,6 +1597,8 @@
         }
       }
     }
+
+    if (!targetBuilding) smashMountain(fistX, fistY, fistZ, 2.4, 1.5);
 
     // 2. Also smash any cars or trees in the punch arc!
     for (let i = 0; i < world.cars.length; i++) {
@@ -1843,6 +1903,7 @@
     atomicTickTimer -= dt;
     if (atomicTickTimer > 0) return;
     atomicTickTimer = 0.07;
+    smashMountain(player.x, player.y + 1, player.z, 3, 2);
     for (const car of world.cars) {
       if (car.alive && Math.hypot(car.x - player.x, car.z - player.z, car.mesh.position.y - player.y) < 4) smashCarWithJuice(car);
     }
@@ -1856,6 +1917,98 @@
     spawnDustPuffs(player.x, player.y + 0.25, player.z, 4, 2, 3, 0xcbd5e1);
   }
 
+  // One circular contact per move. Use the distance to each wall, not the
+  // building center, so the tail can clip a corner of a wide tower.
+  function smashMountain(x, y, z, radius, verticalReach, heavy = false) {
+    const rock = world.breakMountainAt(x, y, z, radius, verticalReach);
+    if (!rock) return false;
+    audio.playLayerSmash(combo + 1, heavy);
+    addScore(heavy ? 150 : 100);
+    addSuperCharge(8);
+    reportDestructionThreat(10);
+    spawnDebrisBurst(rock.x, rock.y, rock.z, IS_MOBILE ? 10 : 18, [rock.color, 0x94a3b8], 2.6, 15);
+    spawnDustPuffs(rock.x, rock.y, rock.z, 5, 2.5, 2.1, 0xcbd5e1);
+    spawnStarburst(rock.x, rock.y, rock.z, 4.8, 0xfef08a);
+    camShake = Math.max(camShake, heavy ? 1.05 : 0.65);
+    return true;
+  }
+
+  function tailImpact(slam) {
+    const previousHitstop = hitstopTimer;
+    const { x, y, z } = player;
+    const reach = slam ? 13 : 5.6;
+    const height = y + (slam ? 0.5 : 1.5);
+    const color = slam ? 0x22d3ee : 0xa3e635;
+    smashMountain(x, height, z, reach, slam ? 3 : 1.7, slam);
+    if (slam) {
+      enemies.forEachSphereHit(x, height, z, reach, 9, onSuperEnemyHit);
+    } else {
+      // A zero aim vector requests an outward launch from the hit center.
+      enemies.launchEnemiesInSphere(x, height, z, reach, 3, 0, 0, onSuperEnemyHit);
+    }
+    for (const b of world.activeBuildings) {
+      if (b.flattened || !b.layers.length) continue;
+      const dx = Math.max(0, Math.abs(b.x - x) - b.w * 0.5);
+      const dz = Math.max(0, Math.abs(b.z - z) - b.d * 0.5);
+      if (dx * dx + dz * dz > reach * reach) continue;
+      let nearest = -1;
+      let gap = b.layerHeight * (slam ? 1.2 : 0.95);
+      for (let i = 0; i < b.layers.length; i++) {
+        const distance = Math.abs(b.layers[i].y + 0.2 - height);
+        if (distance < gap) {
+          nearest = i;
+          gap = distance;
+        }
+      }
+      if (nearest < 0) continue;
+      const result = world.destroyBuildingLayer(b, nearest);
+      if (result) onLayerDestroyed(result, slam, true);
+    }
+    for (const car of world.cars) {
+      if (car.alive && Math.abs(car.mesh.position.y - height) < 3.5 &&
+          Math.hypot(car.x - x, car.z - z) <= reach + car.radius) smashCarWithJuice(car);
+    }
+    if (y < 4.5) {
+      for (const tree of world.activeTrees) {
+        if (!tree.destroyed && Math.hypot(tree.x - x, tree.z - z) <= reach + tree.radius) smashTreeWithJuice(tree);
+      }
+    }
+    for (const prop of world.activeProps) {
+      if (prop.destroyed || Math.abs(prop.y - height) > 4) continue;
+      const dx = prop.x - x;
+      const dz = prop.z - z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > reach + prop.radius) continue;
+      if (prop.toy) {
+        launchDistrictToy(prop, dx / (distance || 1), dz / (distance || 1));
+      } else if (slam || prop.kind !== "bridge") {
+        smashPropWithJuice(prop);
+      }
+    }
+
+    spawnShockwave(x, y + 0.15, z, reach, color);
+    if (!slam) {
+      hitstopTimer = previousHitstop;
+      spawnComicPopup(x, y + 4.6, z, T("WHIP!"), "tree");
+      camShake = Math.max(camShake, 0.4);
+      return;
+    }
+    // Both rings and the damage use the resolved landing point, including roofs.
+    if (world.isInWater(x, z)) spawnWaterSplash(x, y, z, true);
+    spawnShockwave(x, y + 0.32, z, reach * 0.72, 0xffffff);
+    spawnDebrisBurst(x, y + 0.4, z, IS_MOBILE ? 12 : 26, SLAM_COLORS, 4.5, 20);
+    spawnStarburst(x, y + 1.2, z, 8, 0x67e8f9);
+    spawnDustPuffs(x, y + 0.2, z, IS_MOBILE ? 8 : 14, 4.5, 3, 0xe0f2fe);
+    spawnComicPopup(x, y + 6, z, T("TAIL SLAM!"), "big");
+    audio.playStackLand();
+    audio.playLayerSmash(combo + 1, true);
+    player.squashY = 0.53;
+    player.squashXZ = 1.48;
+    hitstopTimer = Math.max(hitstopTimer, 0.085);
+    camShake = Math.max(camShake, 2.15);
+    fovKick = Math.max(fovKick, 10);
+  }
+
   function onSuperEnemyHit(result) {
     handleEnemyHitResult(result, false);
   }
@@ -1863,6 +2016,13 @@
   function updatePlayer(dt) {
     if (player.punchCooldown > 0) player.punchCooldown -= dt;
     if (player.punchTimer > 0) player.punchTimer -= dt;
+    if (player.whipTimer > 0 && (!player.grounded || player.climbing)) player.whipTimer = 0;
+    if (player.whipTimer > 0) {
+      const contact = WHIP_DURATION * 0.62;
+      const before = player.whipTimer;
+      player.whipTimer = Math.max(0, before - dt);
+      if (before > contact && player.whipTimer <= contact && player.grounded) tailImpact(false);
+    }
     if (player.roarTimer > 0) player.roarTimer -= dt;
 
     // Camera yaw controls (Q / E)
@@ -1881,7 +2041,7 @@
     const wishX = rightX * ix - forwardX * iz;
     const wishZ = rightZ * ix - forwardZ * iz;
 
-    if (rollingSuper && atomicBreathTimer > 0) {
+    if (activeSuper === "roll") {
       if (mag > 0.12) {
         const angle = Math.atan2(wishX, wishZ) - player.facing;
         const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -1890,6 +2050,24 @@
       }
       updateRollingSuper(dt);
       return;
+    }
+
+    if (activeSuper === "spin") {
+      if (player.grounded) return;
+      const before = spinElapsed;
+      spinElapsed += dt;
+      spinTrailTimer -= dt;
+      if (spinTrailTimer <= 0) {
+        spinTrailTimer = IS_MOBILE ? 0.09 : 0.055;
+        const trailAngle = player.facing + spinYaw(spinElapsed) + Math.PI;
+        const x = player.x + Math.sin(trailAngle) * 4.7;
+        const z = player.z + Math.cos(trailAngle) * 4.7;
+        spawnDebrisBurst(x, player.y + 1.4, z, IS_MOBILE ? 2 : 3, SLAM_COLORS, 0.5, 4);
+      }
+      if (before < SPIN_AIR_TIME / 2 && spinElapsed >= SPIN_AIR_TIME / 2) {
+        audio.playPunchSwing();
+        enemies.forEachSphereHit(player.x, player.y + 1.6, player.z, 5.8, 4, onSuperEnemyHit);
+      }
     }
 
     // --- CLIMBING MODE (100% Camera-Relative!) ---
@@ -1994,7 +2172,7 @@
     player.vz += (wishZ * moveSpeed - player.vz) * Math.min(1, accel * dt);
 
     // Jetpack vertical thrust while holding Space or Jump button!
-    if (activeRide === "jetpack" && (keys.Space || jumpBtnHeld)) {
+    if (activeSuper !== "spin" && activeRide === "jetpack" && (keys.Space || jumpBtnHeld)) {
       player.grounded = false;
       player.vy = Math.min(20, player.vy + 78 * dt);
       if (player.y > 28) player.vy = Math.min(player.vy, 0);
@@ -2079,7 +2257,7 @@
 
         // Attach to climb on ANY ride (wall-riding a skyscraper on a skateboard/bulldozer/pogo is ridiculous fun!)
         const pushingIntoWall = wishX * (-nx) + wishZ * (-nz) > 0.35;
-        if (pushingIntoWall && topY > 2.5) {
+        if (activeSuper !== "spin" && pushingIntoWall && topY > 2.5) {
           player.climbing = true;
           player.climbBuilding = b;
           player.climbNormalX = nx;
@@ -2104,10 +2282,21 @@
       player.grounded = true;
       player.standingBuilding = supportBuilding;
 
+      if (wasAirborne && activeSuper === "spin") {
+        player.vx = player.vz = 0;
+        const yaw = spinYaw(spinElapsed);
+        spinLandingYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+        superTimer = SLAM_RECOVERY;
+        tailImpact(true);
+        return;
+      }
       if (wasAirborne && impactVy < -6) {
         player.squashY = 0.62;
         player.squashXZ = 1.36;
         const fallHeight = player.airbornePeakY - player.y;
+        if (!supportBuilding && !bridgeSample && (player.stompQueued || fallHeight > 1.2)) {
+          smashMountain(player.x, supportY, player.z, 1.2, 0.2, true);
+        }
 
         // ROOFTOP STOMP!! Destroy top layer of the building we landed on!
         if (supportBuilding && !supportBuilding.flattened && (fallHeight > 1.2 || player.stompQueued || impactVy < -10)) {
@@ -2153,7 +2342,7 @@
           }
         }
         player.stompQueued = false;
-      } else if (activeRide === "pogo") {
+      } else if (activeSuper !== "spin" && activeRide === "pogo") {
         // Keep pogo hopping continuously on ground!
         player.grounded = false;
         player.vy = 26;
@@ -2202,7 +2391,7 @@
           if (world.collectRide(ride)) equipRide(ride.kind);
         }
       }
-    } else if (player.y >= 2.2 && player.y < 9.5) {
+    } else if (activeSuper !== "spin" && player.y >= 2.2 && player.y < 9.5) {
       // Jumping into or stomping a street overpass bridge smashes it!
       for (let i = 0; i < world.activeProps.length; i++) {
         const prop = world.activeProps[i];
@@ -2440,7 +2629,7 @@
     }
 
     // ☢️ ATOMIC BREATH POWER STANCE OVERRIDE!
-    if (atomicBreathTimer > 0 && !rollingSuper) {
+    if (activeSuper === "beam") {
       const vibrate = Math.sin(time * 48) * 0.05;
       zilla.torsoGroup.rotation.x = -0.18 + vibrate;
       zilla.torsoGroup.rotation.y = 0;
@@ -2479,15 +2668,17 @@
     }
 
     // Expressive jaw snap & tail wag!
-    const roaring = player.roarTimer > 0 || atomicBreathTimer > 0 || (activeRide === "bulldozer" && moving);
-    zilla.jawPivot.rotation.x = atomicBreathTimer > 0 ? 0.82 : roaring ? 0.58 : 0.06 + Math.sin(time * 4) * 0.04;
+    const roaring = player.roarTimer > 0 || superTimer > 0 || (activeRide === "bulldozer" && moving);
+    zilla.jawPivot.rotation.x = superTimer > 0 ? 0.82 : roaring ? 0.58 : 0.06 + Math.sin(time * 4) * 0.04;
     const tailWave = time * (activeRide === "skateboard" ? 12 : moving ? 9 : 3.5);
     zilla.tail1.rotation.y = Math.sin(tailWave) * 0.26;
     zilla.tail2.rotation.y = Math.sin(tailWave - 0.9) * 0.34;
     zilla.tail3.rotation.y = Math.sin(tailWave - 1.8) * 0.42;
 
-    if (rollingSuper && atomicBreathTimer > 0) {
-      const spin = (SUPER_DURATION - atomicBreathTimer) * ROLL_SPEED / 2;
+    zilla.tailArc.visible = false;
+    zilla.tail1.scale.z = 1;
+    if (activeSuper === "roll") {
+      const spin = (SUPER_DURATION - superTimer) * ROLL_SPEED / 2;
       zilla.root.rotation.x = spin;
       zilla.root.position.y += 2.05 * (1 - Math.cos(spin));
       zilla.bodyPivot.position.y = 0;
@@ -2501,7 +2692,46 @@
       zilla.tail3.rotation.set(-0.7, 0, 0);
     } else {
       zilla.tail1.rotation.x = zilla.tail2.rotation.x = zilla.tail3.rotation.x = 0;
+      if (activeSuper === "spin" || player.whipTimer > 0) animateTailAttack();
     }
+  }
+
+  function spinYaw(elapsed) {
+    const t = elapsed / SPIN_AIR_TIME;
+    // Build speed on the ascent, then hold top speed through the descent.
+    const rotations = t < 0.6 ? t * (0.8 + 4 * t) : 1.92 + (t - 0.6) * 5.2;
+    return rotations * (SPIN_TURNS / 4) * Math.PI * 2;
+  }
+
+  function animateTailAttack() {
+    const aerial = activeSuper === "spin";
+    const landed = aerial && player.grounded;
+    const progress = aerial ? Math.min(1, spinElapsed / SPIN_AIR_TIME) : 1 - player.whipTimer / WHIP_DURATION;
+    // Wind up, whip the tip through the front at mid-swing, then face back
+    // down the street. Only the visual rig turns, never the input or camera.
+    const turn = progress * progress * (3 - 2 * progress);
+    const wind = Math.sin(progress * Math.PI * 2);
+    const extend = landed ? 0 : aerial ? Math.min(1, progress * 6) : Math.sin(progress * Math.PI);
+    const yaw = aerial ? spinYaw(spinElapsed) : Math.PI * 2 * (turn - wind * 0.055);
+    const recoil = landed ? superTimer / SLAM_RECOVERY : 0;
+    zilla.root.rotation.y += landed ? spinLandingYaw * recoil * recoil : yaw;
+    zilla.bodyPivot.position.y = 0;
+    zilla.torsoGroup.rotation.set(landed ? 0.35 * recoil : 0.12 * extend, 0, -0.18 * extend);
+    zilla.headPivot.rotation.set(-0.1 * extend, -wind * 0.45, 0);
+    zilla.leftArm.rotation.set(-0.6 - extend, 0, -extend * 0.8);
+    zilla.rightArm.rotation.set(-0.6 - extend, 0, extend * 0.8);
+    zilla.leftLeg.rotation.x = aerial ? -0.95 * extend : -0.2 * extend;
+    zilla.rightLeg.rotation.x = aerial ? 0.72 * extend : 0.2 * extend;
+    zilla.tail1.scale.z = 1 + extend * (aerial ? 0.54 : 0.22);
+    zilla.tail1.rotation.set(-0.12 * extend, -wind * 0.35, 0);
+    zilla.tail2.rotation.set(0.16 * extend, -wind * 0.24, 0);
+    zilla.tail3.rotation.set(0.14 * extend, -wind * 0.2, 0);
+    const arc = zilla.tailArc;
+    arc.visible = !landed && (aerial || extend > 0.24);
+    arc.scale.setScalar(aerial ? 1.32 : 1);
+    arc.material.color.setHex(aerial ? 0x38e8ff : 0xc1ff5a);
+    arc.material.opacity = aerial ? 0.8 : extend * 0.9;
+    arc.rotation.y = -wind * 0.5;
   }
 
   function updateFX(dt) {
@@ -2751,7 +2981,10 @@
   function updateCameraAndSky(dt) {
     // Dynamic third-person follow camera with building collision pull-in + cutaway!
     const pBoost = getPortraitDistBoost();
-    const desiredDist = (player.climbing ? 22 : 20.5) + pBoost;
+    const titan = enemies.titans.active;
+    const titanDistance = titan ? Math.hypot(titan.x - player.x, titan.z - player.z) : Infinity;
+    const bossFraming = Math.max(0, Math.min(10, (47 - titanDistance) * 0.4));
+    const desiredDist = (player.climbing ? 22 : 20.5) + pBoost + bossFraming;
     const desiredHeight = (player.climbing ? 11.5 : 12.5) + pBoost * 0.45;
 
     const pivotX = player.x;
@@ -2985,6 +3218,24 @@
         spawnCrowdedEnemies();
         setFpsOverlayVisible(true);
       });
+      let debugTitan = 0;
+      wireDbg("dbg-titan", () => {
+        if (player.dead || isPaused) return;
+        enemies.titans.reset();
+        enemies.titans.spawn(debugTitan++, player.x, player.z, 28);
+      });
+      wireDbg("dbg-airport", () => {
+        player.x = -51;
+        player.z = -38;
+        player.y = 0.2;
+        player.vx = player.vy = player.vz = 0;
+        player.facing = Math.PI;
+        player.climbing = false;
+        player.climbBuilding = null;
+        player.standingBuilding = null;
+        player.grounded = true;
+        world.updateStreaming(player.x, player.z, 0, 0);
+      });
       wireDbg("dbg-boss", () => {
         enemies.spawnWave(5, player.x, player.z);
         for (const e of enemies.pool) {
@@ -3064,10 +3315,27 @@
       wireDbg("dbg-super", () => {
         addSuperCharge(100);
       });
-      wireDbg("dbg-roll", () => {
-        if (player.dead || atomicBreathTimer > 0) return;
+      wireDbg("dbg-mountain", () => {
+        player.x = 89;
+        player.z = -3;
+        player.y = world.mountainFloorAt(player.x, player.z);
+        player.vx = player.vy = player.vz = 0;
+        player.climbing = false;
+        player.climbBuilding = null;
+        player.standingBuilding = null;
+        player.grounded = true;
+        player.facing = Math.PI;
+        world.updateStreaming(player.x, player.z, 0, 0);
+      });
+      wireDbg("dbg-spin", () => {
+        if (player.dead || activeSuper || isPaused || player.whipTimer > 0) return;
         superCharge = 100;
-        triggerAtomicBreath(true);
+        triggerSuper("spin");
+      });
+      wireDbg("dbg-roll", () => {
+        if (player.dead || activeSuper || isPaused || player.whipTimer > 0) return;
+        superCharge = 100;
+        triggerSuper("roll");
       });
       wireDbg("dbg-district", () => {
         const districts = [[0, -48], [48, -48], [48, 0], [96, 0]];
@@ -3176,7 +3444,7 @@
     const rawDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    if (atomicBreathTimer > 0) hitstopTimer = 0;
+    if (activeSuper === "roll" || activeSuper === "beam" || (activeSuper === "spin" && !player.grounded)) hitstopTimer = 0;
     if (hitstopTimer > 0) {
       hitstopTimer -= rawDt;
       // Keep camera shake alive during hitstop for extra punch!
@@ -3214,19 +3482,26 @@
       spawnDebrisBurst(player.x, player.y + 3.2, player.z, 1, [0x38bdf8, 0x7dd3fc], 1.2, 6, [0.22, 0.38]);
     }
 
-    // Atomic Breath active beam!
-    if (atomicBreathTimer > 0) {
-      atomicBreathTimer -= dt;
+    if (superCharge >= 100) triggerSuper();
+    if (superTimer > 0) {
+      // Tall roofs and cliffs can extend the flight. Reserve the end of the
+      // meter for recovery, and let collision resolution fire the slam once.
+      const inFlight = activeSuper === "spin" && !player.grounded;
+      superTimer = Math.max(inFlight ? SLAM_RECOVERY : 0, superTimer - dt);
+      if (!superTimer) activeSuper = null;
       updateSuperHUD();
-      zilla.beamGroup.visible = atomicBreathTimer > 0 && !rollingSuper;
+      zilla.beamGroup.visible = activeSuper === "beam";
       const pulse = 0.85 + Math.sin(time * 42) * 0.2;
       zilla.beamGroup.scale.set(pulse, pulse, 1);
-      if (!rollingSuper) atomicTickTimer -= dt;
-      if (!rollingSuper && atomicTickTimer <= 0) {
+      if (activeSuper === "beam") atomicTickTimer -= dt;
+      if (activeSuper === "beam" && atomicTickTimer <= 0) {
         atomicTickTimer = 0.12;
         const bx = Math.sin(player.facing);
         const bz = Math.cos(player.facing);
         const beamLen = 28;
+        for (let distance = 3; distance <= beamLen; distance += 3) {
+          if (smashMountain(player.x + bx * distance, player.y + 2, player.z + bz * distance, 2.2, 1.8)) break;
+        }
         // Slice buildings in beam path
         for (let i = 0; i < world.activeBuildings.length; i++) {
           const b = world.activeBuildings[i];
@@ -3295,6 +3570,8 @@
     const boss = enemies.getActiveBoss();
     if (boss) {
       if (bossBarEl.hidden) bossBarEl.hidden = false;
+      const name = T(boss.name || "MINIBOSS");
+      if (bossNameEl.textContent !== name) bossNameEl.textContent = name;
       const bossPct = Math.round(Math.max(0, boss.hp / boss.maxHp) * 100);
       if (bossPct !== lastBossPct) {
         lastBossPct = bossPct;
@@ -3309,7 +3586,7 @@
     const speed = Math.hypot(player.vx, player.vz);
     const dirX = speed > 0.5 ? player.vx / speed : Math.sin(player.facing);
     const dirZ = speed > 0.5 ? player.vz / speed : Math.cos(player.facing);
-    world.updateStreaming(player.x, player.z, dirX, dirZ, atomicBreathTimer > 0);
+    world.updateStreaming(player.x, player.z, dirX, dirZ, superTimer > 0);
 
     updateDistrictToys(dt);
     updateFX(dt);

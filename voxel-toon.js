@@ -395,6 +395,22 @@
     );
     tail2.add(tail3);
 
+    // One reusable tapered crescent follows the tail tip in both attacks.
+    const arcGeo = new THREE.RingGeometry(3.3, 5.5, 30, 1, -Math.PI * 0.025, Math.PI * 1.05);
+    const positions = arcGeo.attributes.position;
+    for (let i = 0; i <= 30; i++) {
+      const outer = i + 31;
+      const radius = (3.3 + 2.2 * Math.sin(i / 30 * Math.PI * 0.72)) / 5.5;
+      positions.setXY(outer, positions.getX(outer) * radius, positions.getY(outer) * radius);
+    }
+    const tailArc = new THREE.Mesh(arcGeo, new THREE.MeshBasicMaterial({
+      transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
+    }));
+    tailArc.rotation.set(-Math.PI / 2, 0, 0, "YXZ");
+    tailArc.position.y = 1.55;
+    tailArc.visible = false;
+    bodyPivot.add(tailArc);
+
     // Comic punch slash arc mesh (hidden until punch)
     const slashGeom = new THREE.RingGeometry(1.5, 3.1, 14, 1, -Math.PI * 0.45, Math.PI * 0.9);
     const slashMat = new THREE.MeshBasicMaterial({
@@ -459,6 +475,7 @@
       tail2,
       tail3,
       slashMesh,
+      tailArc,
       beamGroup,
       rideMounts,
     };
@@ -507,7 +524,7 @@
         }
       } else {
         // Voxel windows around all 4 sides (extra wide glass for gym, mall & skyscrapers!)
-        const wideGlass = theme === "gym" || theme === "mall" || theme === "skyscraper";
+        const wideGlass = theme === "gym" || theme === "mall" || theme === "terminal" || theme === "skyscraper";
         const winH = isGround ? h * 0.56 : theme === "skyscraper" ? h * 0.62 : wideGlass ? h * 0.56 : h * 0.44;
         const winY = isGround ? -h * 0.06 : 0.06;
         const winW = theme === "skyscraper" ? 1.65 : wideGlass ? 1.55 : 1.05;
@@ -560,7 +577,15 @@
 
       // Theme-specific rooftop landmarks!!
       if (isRoof) {
-        if (theme === "restaurant") {
+        if (theme === "control-tower") {
+          boxes.push({ x: 0, y: h * 0.5 + 0.72, z: 0, w: w + 2, h: 1.4, d: d + 1.4, color: 0x38bdf8 });
+          boxes.push({ x: 0, y: h * 0.5 + 1.5, z: 0, w: w + 2.4, h: 0.35, d: d + 1.8, color: 0x334155 });
+          boxes.push({ x: 0, y: h * 0.5 + 2.2, z: 0, w: 0.3, h: 1.2, d: 0.3, color: 0xef4444 });
+        } else if (theme === "police") {
+          boxes.push({ x: 0, y: h * 0.5 + 0.54, z: 0, w: 4.2, h: 0.64, d: 1.5, color: 0x1e3a8a });
+          boxes.push({ x: -1.07, y: h * 0.5 + 0.95, z: 0, w: 1.8, h: 0.52, d: 1.35, color: 0xef4444 });
+          boxes.push({ x: 1.07, y: h * 0.5 + 0.95, z: 0, w: 1.8, h: 0.52, d: 1.35, color: 0x38bdf8 });
+        } else if (theme === "restaurant") {
           // GIANT Voxel Burger on the roof!
           boxes.push({ x: 0, y: h * 0.5 + 0.45, z: 0, w: 3.4, h: 0.55, d: 3.4, color: 0xd97706 }); // bottom bun
           boxes.push({ x: 0, y: h * 0.5 + 0.92, z: 0, w: 3.6, h: 0.42, d: 3.6, color: 0x78350f }); // patty
@@ -721,11 +746,80 @@
    */
   const propGeoCache = new Map();
 
+  function sitePropBoxes(kind) {
+    const boxes = [];
+    const box = (x, y, z, w, h, d, color) => boxes.push({ x, y, z, w, h, d, color });
+    const dark = 0x253248;
+    const white = 0xf8fafc;
+    const blue = 0x0ea5e9;
+    const yellow = 0xfbbf24;
+    if (kind === "airliner") {
+      box(0, 1.5, 0, 2.6, 2.25, 10.6, white);
+      box(0, 1.5, 5.55, 1.8, 1.6, 1.3, white);
+      box(0, 1.85, 4.65, 2.75, 0.6, 0.75, dark);
+      box(0, 1.15, 0, 11.8, 0.4, 2.1, white);
+      box(0, 1.15, -1.35, 9, 0.4, 1.1, 0xcbd5e1);
+      box(0, 2.8, -4.35, 0.44, 2.8, 1.55, blue);
+      box(0, 2.25, -4.65, 5.5, 0.25, 1.35, white);
+      for (const side of [-1, 1]) {
+        box(side * 3.45, 0.89, 0.62, 1.05, 1.1, 2.15, blue);
+        box(side * 3.45, 0.89, 1.74, 0.76, 0.76, 0.2, dark);
+        box(side * 0.82, 0.36, 0.15, 0.44, 0.72, 0.55, dark);
+        for (let z = -3; z < 3.8; z += 1.05) box(side * 1.32, 1.86, z, 0.12, 0.36, 0.56, blue);
+      }
+    } else if (kind === "crane") {
+      box(0, 0.3, 0, 3.6, 0.6, 3.6, dark);
+      for (const x of [-0.66, 0.66]) {
+        for (const z of [-0.66, 0.66]) box(x, 4.9, z, 0.24, 9, 0.24, yellow);
+      }
+      for (let y = 1; y < 9.3; y += 1.2) box(0, y, 0, 1.55, 0.16, 1.55, 0xf59e0b);
+      box(1.5, 9.5, 0, 9.2, 0.65, 0.65, yellow);
+      box(-2.8, 9, 0, 1.65, 1.1, 1.35, dark);
+      box(4.7, 7.35, 0, 0.1, 4.1, 0.1, dark);
+      box(4.7, 5.18, 0, 0.62, 0.48, 0.5, dark);
+    } else if (kind === "excavator") {
+      box(0, 0.92, 0, 2.5, 1.1, 2.9, yellow);
+      box(-0.42, 1.94, -0.45, 1.45, 1.2, 1.2, dark);
+      box(-0.42, 2.55, -0.45, 1.55, 0.2, 1.35, yellow);
+      for (const side of [-1, 1]) box(side * 1.03, 0.4, 0, 0.65, 0.8, 3.5, dark);
+      box(0.57, 2.8, 1.35, 0.55, 2.3, 0.66, yellow);
+      box(0.57, 3.72, 2.45, 0.55, 0.55, 2.6, yellow);
+      box(0.57, 2.46, 3.55, 0.5, 2.25, 0.45, yellow);
+      box(0.57, 1.25, 3.58, 1.2, 0.6, 0.95, dark);
+    } else if (kind === "camp-tent") {
+      box(0, 0.56, 0, 4.7, 1.12, 4.7, 0x899653);
+      box(0, 1.4, 0, 3.7, 0.8, 4.7, 0xa4ac69);
+      box(0, 2.08, 0, 2.4, 0.66, 4.7, 0xb5bb78);
+      box(0, 2.56, 0, 1.18, 0.42, 4.7, 0xc3c786);
+      box(0, 0.86, 2.36, 1.35, 1.7, 0.18, 0x394429);
+    } else {
+      const police = kind === "police-car";
+      const body = police ? 0x1e3a8a : 0x596848;
+      box(0, 0.68, 0, 2.4, 0.92, 3.85, body);
+      box(0, 1.41, police ? 0.1 : 0.95, 2.05, 0.8, 1.65, 0x34455a);
+      box(0, 1.85, police ? 0.1 : 0.95, 2.12, 0.2, 1.7, police ? white : body);
+      if (police) {
+        box(-0.55, 2.08, 0.1, 0.95, 0.28, 0.5, 0xef4444);
+        box(0.55, 2.08, 0.1, 0.95, 0.28, 0.5, blue);
+        for (const side of [-1, 1]) box(side * 1.21, 0.79, 0, 0.12, 0.44, 1.55, white);
+      } else box(0, 1.42, -1.02, 2.2, 1.25, 1.7, 0x899653);
+      for (const side of [-1, 1]) {
+        for (const z of [-1.23, 1.23]) box(side * 1.17, 0.38, z, 0.45, 0.76, 0.78, dark);
+        box(side * 0.79, 0.73, 1.96, 0.43, 0.25, 0.14, 0xffefb5);
+      }
+    }
+    return boxes;
+  }
+
+  const sitePropKinds = new Set(["airliner", "crane", "excavator", "camp-tent", "camp-truck", "police-car"]);
+
   VoxelToon.createPropMesh = function (kind) {
     VoxelToon.init();
     if (!propGeoCache.has(kind)) {
       let boxes = [];
-      if (kind === "fountain") {
+      if (sitePropKinds.has(kind)) {
+        boxes = sitePropBoxes(kind);
+      } else if (kind === "fountain") {
         boxes = [
           { x: 0, y: 0.45, z: 0, w: 4.8, h: 0.9, d: 4.8, color: 0xcbd5e1 },
           { x: 0, y: 0.72, z: 0, w: 4.0, h: 0.5, d: 4.0, color: 0x38bdf8 },

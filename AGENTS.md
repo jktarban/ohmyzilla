@@ -26,10 +26,14 @@ Keep the public title **OhMyZilla** and use the existing **Phaser Launcher** pro
 - **Destruction**:
   - **Rooftop stomp** (jump/land on top or press `Space` mid-air to dive-stomp) smashes top layers.
   - **Punch** (`Click` / `J` / `F`) destroys the horizontal building layer at fist height (from ground, mid-air, or while climbing); all layers above collapse downward with gravity and squash on landing.
+  - **Ground attack pattern**: Left jab, right jab, then a grounded tail whip. Keep jabs available in the air and on walls.
+  - **Tail Slam super**: Only the full super meter can trigger the jumping spin. Zilla whips his tail in midair and damages the area on landing.
 
 ## Procedural city, streaming & persistence
 
 - **Infinite chunked city** (`world.js`): Deterministic `48×48` chunks with directional preloading (1 chunk/frame ahead of movement), near-only visibility (`SHOW_DISTANCE`), and automatic far-chunk unloading.
+- **Destroyable mountain terraces**: Keep geometry and floor sampling in sync. Save removed terraces per chunk.
+- **Special sites**: The airport spans two chunks with a runway, terminal, tower, and destroyable airplanes. Construction lots, military camps, and police stations use persistent building layers and props.
 - **Persistent destruction state**: Remember damaged/flattened buildings (`buildingRecords`), destroyed trees (`destroyedTrees`), and destroyed bridges/props (`destroyedProps`) so returning to unloaded chunks restores exact destruction.
 - **Varied destroyable structures**: Include skyscrapers, burger restaurants (rooftop burger), donut shops (rooftop donut), city gyms (rooftop dumbbell), hospitals (red cross + helipad), shopping malls (skylight), city halls/museums (columns + golden dome), red steel street overpass bridges, parks (fountains, benches, trees), sidewalk props (bus stops, lamps, hydrants), and moving voxel cars/trucks.
 - **Heart drops**: Destroyed buildings randomly drop bouncy, rotating 3D voxel hearts (Red `+20 HP`, rare Golden `+40 HP`) with glow halos and pickup magnetism.
@@ -41,7 +45,8 @@ Keep the public title **OhMyZilla** and use the existing **Phaser Launcher** pro
   - Enemies spawn far away (`76–92` units) and approach from down the avenues or high skyline (never popping in close), with building collision avoidance and enemy-to-enemy separation.
   - **Flying enemies** swoop low and close (`flyHeight: 3.4–5.2`) so Zilla can jump-punch or jump-smash them easily.
   - **Enemy creatures** (`RIVAL KAIJU`, `MECHA ZILLA`, `MEGA CRAB`, `MEGA SPIDER`) are full Zilla-sized articulated rigs with walk/attack/tail animations and smash through buildings, cars, trees, and props.
-  - **Projectiles**: 3D red-outlined voxel rockets with flickering thrusters and fiery voxel smoke trails.
+  - **Minibosses and Titans**: Existing enlarged bosses are Minibosses. Every tenth wave can spawn a much larger Titan with a distinct attack pattern and a vulnerable recovery window.
+- **Projectiles**: 3D red-outlined voxel rockets with flickering thrusters and fiery voxel smoke trails.
   - **Zilla HP & Game Over**: `100 HP` bar with i-frames; hitting `0 HP` plays a brief K.O. tumble and opens the localized toony **GAME OVER!** screen (showing Score, Best, Buildings, Wave) with a **RETRY** button (`Click` / `Space` / `Enter`) that resets HP, score, and waves cleanly.
 
 ## Audio & builds

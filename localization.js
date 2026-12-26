@@ -7,6 +7,10 @@ Move & Climb|Bouger & Grimper|Muoviti & Scala|Laufen & Klettern|Mover y Trepar|H
 Bowl Over {0} Targets|Renverse {0} cibles|Travolgi {0} bersagli|Wirf {0} Ziele um|Derriba {0} objetivos|{0} hedefi devir|Derrube {0} alvos|Сбей {0} целей|撞倒{0}个目标|標的を{0}個なぎ倒せ|표적 {0}개 쓰러뜨리기
 Flatten {0} in One Roll|Rase {0} bâtiments en une roulade|Radi al suolo {0} edifici in una rotolata|Walze {0} Gebäude in einer Rolle platt|Aplasta {0} edificios en una rodada|Tek yuvarlanışta {0} bina yık|Achate {0} prédios numa rolada|Снеси {0} зданий за один перекат|一次翻滚夷平{0}栋建筑|一度のローリングで建物を{0}棟つぶせ|한 번 굴러 건물 {0}개 무너뜨리기
 Jump / Roof Stomp|Saut / Écraser toit|Salta / Schiaccia tetto|Sprung / Dach-Stampfer|Saltar / Aplastar techo|Zıpla / Çatı Ez|Pular / Esmagar teto|Прыжок / Удар по крыше|跳跃 / 踩塌屋顶|ジャンプ / 屋根踏み|점프 / 지붕 밟기
+Jab / Tail Whip|Direct / Coup de queue|Jab / Colpo di coda|Jab / Schwanzhieb|Jab / Latigazo|Yumruk / Kuyruk Darbesi|Jab / Chicote de Cauda|Джеб / Удар хвостом|刺拳 / 甩尾|ジャブ / 尻尾攻撃|잽 / 꼬리 휘두르기
+Super Move|Super attaque|Super mossa|Superattacke|Ataque especial|Süper Hamle|Golpe Especial|Суперприём|超级招式|必殺技|필살기
+WHIP!|COUP DE QUEUE !|FRUSTATA!|SCHWANZHIEB!|¡LATIGAZO!|KUYRUK DARBESİ!|CHICOTADA!|УДАР ХВОСТОМ!|甩尾！|尻尾攻撃！|꼬리 휘두르기！
+TAIL SLAM!|FRACAS DE QUEUE !|SCHIANTO DI CODA!|SCHWANZ-KNALL!|¡COLAZO SÍSMICO!|KUYRUK SARSINTISI!|CAUDA SÍSMICA!|ХВОСТОВОЙ УДАР!|旋尾重砸！|回転テールスラム！|회전 꼬리 강타！
 Punch Layer|Frapper un étage|Colpisci piano|Etage einschlagen|Golpear piso|Katı Yumrukla|Socar andar|Удар по этажу|重拳击碎楼层|階をパンチ|층 펀치
 Rotate Cam|Tourner caméra|Ruota camera|Kamera drehen|Girar cámara|Kamerayı Döndür|Girar câmera|Поворот камеры|旋转视角|カメラ回転|카메라 회전
 SPACE|ESPACE|SPAZIO|LEERTASTE|ESPACIO|BOŞLUK|ESPAÇO|ПРОБЕЛ|空格|スペース|스페이스
@@ -72,6 +76,13 @@ SKATEBOARD|SKATEBOARD|SKATEBOARD|SKATEBOARD|PATINETA|KAYKAY|SKATE|СКЕЙТБО
 JETPACK|JETPACK|JETPACK|JETPACK|JETPACK|JETPACK|JETPACK|РАНЕЦ|喷气背包|ジェットパック|제트팩
 MEGA POGO|MÉGA POGO|MEGA POGO|MEGA-POGO|MEGA POGO|MEGA POGO|MEGA POGO|МЕГА-ПОГО|超级跳跳杆|メガポゴ|메가 포고
 BULLDOZER|BULLDOZER|BULLDOZER|BULLDOZER|BULDOZER|BULDOZER|TRATOR|БУЛЬДОЗЕР|推土机|ブルドーザー|불도저
+MINIBOSS|MINI-BOSS|MINIBOSS|MINIBOSS|MINIJEFE|MİNİ PATRON|MINICHEFE|МИНИ-БОСС|小头目|中ボス|미니보스
+KING GHIDORAH|ROI GHIDORAH|RE GHIDORAH|KÖNIG GHIDORAH|REY GHIDORAH|KRAL GHIDORAH|REI GHIDORAH|КОРОЛЬ ГИДОРА|王者基多拉|キングギドラ|킹 기도라
+RODAN|RODAN|RODAN|RODAN|RODAN|RODAN|RODAN|РОДАН|拉顿|ラドン|로단
+BEHEMOTH|BÉHÉMOTH|BEHEMOTH|BEHEMOTH|BEHEMOTH|BEHEMOTH|BEHEMOTH|БЕГЕМОТ|贝希摩斯|ベヒモス|베히모스
+SCYLLA|SCYLLA|SCILLA|SCYLLA|ESCILA|SCYLLA|CILA|СЦИЛЛА|斯库拉|スキュラ|스킬라
+METHUSELAH|MATHUSALEM|MATUSALEMME|METHUSALEM|MATUSALÉN|METUŞELAH|MATUSALÉM|МАФУСАИЛ|玛士撒拉|メトシェラ|므두셀라
+MOTHRA|MOTHRA|MOTHRA|MOTHRA|MOTHRA|MOTHRA|MOTHRA|МОТРА|魔斯拉|モスラ|모스라
 MEGA BOSS|MÉGA BOSS|MEGA BOSS|MEGA-BOSS|MEGA JEFE|MEGA BOSS|MEGA CHEFE|МЕГА-БОСС|巨型首领|メガボス|메가 보스
 MEGA BOOM!|MÉGA BOUM !|MEGA BOOM!|MEGA-BUMM!|¡MEGA BUM!|MEGA BUM!|MEGA CABUM!|МЕГА-БУМ!|超级大爆炸！|メガボーン！|메가 붐!
 RADICAL!|RADICAL !|MITICO!|KRASS!|¡BRUTAL!|SÜPER!|RADICAL!|КРУТО!|太酷了！|クール！|최고야!

@@ -106,6 +106,7 @@
         }
       }
 
+      this.titans = new window.TitanFight(scene, this);
       this.markers = makeThreatMarkers(this.pool.length);
       this.scene.add(this.markers);
 
@@ -240,14 +241,18 @@
 
     spawnWave(waveNum, px, pz) {
       const count = Math.min(6, 2 + Math.floor((waveNum + 1) / 2));
-      const isBossWave = waveNum % 5 === 0;
-      const bossId = waveNum % 10 === 0 ? "dino" : "mecha";
+      if (waveNum % 10 === 0 && !this.titans.active) {
+        const titan = this.titans.spawn(Math.floor(waveNum / 10 - 1), px, pz);
+        return { wave: waveNum, headline: titan.name, count: 1, isBossWave: true, isTitan: true };
+      }
+      const isBossWave = waveNum % 5 === 0 && !this.titans.active;
+      const bossId = waveNum % 20 === 15 ? "dino" : "mecha";
       const primaryType = isBossWave
         ? VoxelToon.ENEMY_SPECS.findIndex(spec => spec.id === bossId)
         : (waveNum - 1) % VoxelToon.ENEMY_SPECS.length;
       const spawnedNames = [];
       // Mobile: cap simultaneous on-screen enemies so crowded fights stay locked at 60 FPS
-      const MAX_ACTIVE = IS_MOBILE ? 8 : 20;
+      const MAX_ACTIVE = (IS_MOBILE ? 8 : 20) - (this.titans.active ? 1 : 0);
       let activeNow = 0;
       for (let k = 0; k < this.pool.length; k++) if (this.pool[k].active) activeNow++;
 
@@ -307,10 +312,10 @@
         const sc = isBoss ? 1.85 : 1.0;
         slot.group.scale.set(sc, sc, sc);
         slot.group.visible = true;
-        spawnedNames.push(isBoss ? "MEGA BOSS" : slot.spec.name);
+        spawnedNames.push(isBoss ? "MINIBOSS" : slot.spec.name);
       }
 
-      const headline = isBossWave ? "MEGA BOSS" : VoxelToon.ENEMY_SPECS[primaryType].name;
+      const headline = isBossWave ? "MINIBOSS" : VoxelToon.ENEMY_SPECS[primaryType].name;
       return { wave: waveNum, headline, count: spawnedNames.length, isBossWave };
     }
 
@@ -367,7 +372,7 @@
           y: enemy.y + 1.2,
           z: enemy.z,
           tint: enemy.tint,
-          name: wasBoss ? "MEGA BOSS" : enemy.spec.name,
+          name: wasBoss ? "MINIBOSS" : enemy.spec.name,
         };
       }
       return {
@@ -377,11 +382,12 @@
         y: enemy.y + 1.2,
         z: enemy.z,
         tint: enemy.tint,
-        name: enemy.isBoss ? "MEGA BOSS" : enemy.spec.name,
+        name: enemy.isBoss ? "MINIBOSS" : enemy.spec.name,
       };
     }
 
     getActiveBoss() {
+      if (this.titans.active) return this.titans.active;
       for (let i = 0; i < this.pool.length; i++) {
         if (this.pool[i].active && this.pool[i].isBoss) return this.pool[i];
       }
@@ -389,6 +395,7 @@
     }
 
     forEachBeamHit(ox, oz, dirX, dirZ, length, width, dmg, onHit) {
+      this.titans.beamHit(ox, oz, dirX, dirZ, length, width, dmg, onHit);
       for (let i = 0; i < this.pool.length; i++) {
         const e = this.pool[i];
         if (!e.active) continue;
@@ -440,11 +447,15 @@
     }
 
     launchEnemiesInSphere(x, y, z, radius, damage, dirX, dirZ, onHit, flyersOnly = false) {
+      if (!flyersOnly || this.titans.active?.spec.altitude) this.titans.sphereHit(x, y, z, radius, damage, onHit);
       for (const enemy of this.pool) {
         if (!enemy.active || enemy.launchTime > 0 || (flyersOnly && !enemy.spec.fly)) continue;
         const ey = enemy.spec.fly ? enemy.y : enemy.y + 1.4;
         if (Math.hypot(enemy.x - x, (ey - y) * 0.72, enemy.z - z) > enemy.spec.radius + radius) continue;
-        if (this.launchEnemy(enemy, dirX, dirZ, damage, flyersOnly ? -2 : 2)) continue;
+        const radial = dirX === 0 && dirZ === 0;
+        const pushX = radial ? enemy.x - x : dirX;
+        const pushZ = radial ? enemy.z - z : dirZ;
+        if (this.launchEnemy(enemy, pushX, pushZ, damage, flyersOnly ? -2 : 2)) continue;
         const result = this.damageEnemy(enemy, damage);
         if (result) onHit(result);
       }
@@ -580,6 +591,7 @@
     }
 
     forEachSphereHit(cx, cy, cz, radius, damage, onHit) {
+      this.titans.sphereHit(cx, cy, cz, radius, damage, onHit);
       for (const enemy of this.pool) {
         if (!enemy.active) continue;
         const y = enemy.spec.fly ? enemy.y : enemy.y + 1.4;
@@ -610,6 +622,7 @@
     }
 
     resetAll() {
+      this.titans.reset();
       this.markers.count = 0;
       this.wave = 0;
       this.threat = 0;
@@ -630,6 +643,7 @@
     }
 
     update(dt, time, player, world) {
+      this.titans.update(dt, time, player, world);
       const px = player.x;
       const py = player.y + 2.4;
       const pz = player.z;
