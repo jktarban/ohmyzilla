@@ -692,7 +692,7 @@ body {
   z-index: 12;
 }
 
-@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+@media (hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait) {
   .touch-controls {
     display: block;
   }
@@ -1049,7 +1049,7 @@ body {
   cursor: pointer;
 }
 #evolution button:first-of-type { margin-left: 0.625%; }
-@media (hover: none) and (pointer: coarse), (max-width: 720px) {
+@media (hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait) {
   #evolution:not([hidden]) {
     bottom: max(120px, 15vh);
     width: min(96vw, 510px, max(290px, calc((100vh - 220px) * 2.6)));
@@ -1075,3 +1075,40 @@ body {
   .joystick-ring:not(.active) { width: 62px; height: 62px; bottom: 12px; }
 }
 #game:has(#evolution:not([hidden])) .debug-menu { visibility: hidden; }
+
+/* Keep the delayed choice interactive in the same order as the full cards. */
+#evolution.reminder:not([hidden]) {
+  width: min(94vw, 420px);
+  aspect-ratio: 480 / 66;
+}
+#evolution.reminder button { height: 100%; }
+.controls-hint { width: max-content; }
+.vital-subrow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vital-mini .vital-head > span:last-child { min-width: 0; overflow: hidden; }
+@media (orientation: portrait), (max-width: 420px) {
+  .vitals-card, .boss-bar { width: clamp(132px, 42vw, 186px); }
+  .vital-subrow { grid-template-columns: 1fr; gap: 4px; }
+  .mission-pill { gap: 3px; padding-inline: 4px; }
+  .stat-group { gap: 4px; padding-inline: 5px; }
+}
+@media (orientation: portrait) {
+  #evolution:not([hidden]) { bottom: max(152px, 16vh); }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 610px) {
+  #evolution:not([hidden]) {
+    left: calc(50% - 22px);
+    width: min(430px, calc(100vw - 336px));
+    bottom: max(34px, env(safe-area-inset-bottom));
+    aspect-ratio: 480 / 66;
+  }
+  #evolution button { height: 100%; }
+  .controls-hint { bottom: 6px; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 721px) and (hover: hover) and (pointer: fine) {
+  #evolution:not([hidden]) { left: 50%; bottom: 72px; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (max-width: 609px) {
+  #evolution:not([hidden]) { width: min(94vw, 380px); aspect-ratio: 480 / 66; }
+  #evolution button { height: 100%; }
+  .joystick-ring:not(.active) { width: 78px; height: 78px; bottom: 16px; }
+}

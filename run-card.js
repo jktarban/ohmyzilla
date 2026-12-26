@@ -5,6 +5,7 @@
 window.createRunCard = function (sprite, begin, density) {
   const ink = "#10192d";
   const cream = "#fff9e5";
+  const touch = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rays = sprite(31);
   const board = sprite(32);
@@ -199,7 +200,14 @@ window.createRunCard = function (sprite, begin, density) {
     rect(ctx, 9, 7, width - 18, 57, 15, gradient(ctx, 7, 57, orange ? "#ffcb63" : "#70fa91", orange ? "#ff852b" : "#22d879"));
     rect(ctx, 19, 10, width - 40, 5, 3, "#ffffff94");
     const caption = button.textContent.trim();
-    const size = count === 1 ? 39 : 25;
+    if (count === 1) {
+      const shortcut = touch.matches ? "" : "    " + window.tr("SPACE") + " / ↵";
+      text(ctx, caption + shortcut, width / 2, 27, 27, width - 48, "white", 4);
+      text(ctx, button.dataset.tip || "", width / 2, 52, 19, width - 42, ink);
+      mesh.userData.button = button;
+      return;
+    }
+    const size = 25;
     ctx.font = size + 'px "Lilita One", "Fredoka", sans-serif';
     const limit = width - 66;
     const origin = (width - Math.min(limit, ctx.measureText(caption).width) - 36) / 2;
@@ -360,10 +368,11 @@ window.createRunCard = function (sprite, begin, density) {
     const ctx = begin(mesh, 158, compact ? 65 : 110);
     const [light, main, dark] = powerColors[i];
     const effect = button.dataset.effect;
+    const name = (touch.matches ? "" : (i + 1) + "  ") + button.textContent;
     if (compact) {
       rect(ctx, 5, 8, 148, 54, 12, ink, 4);
       rect(ctx, 5, 4, 148, 54, 12, gradient(ctx, 4, 54, light, main), 4);
-      text(ctx, button.textContent, 79, 19, 21, 134, ink);
+      text(ctx, name, 79, 19, 21, 134, ink);
       rect(ctx, 19, 32, 120, 21, 9, ink);
       text(ctx, effect, 79, 42, 17, 108, cream);
       return;
@@ -384,7 +393,7 @@ window.createRunCard = function (sprite, begin, density) {
     }
     if (i === 1) path(ctx, "M-11 8 L-8 0 L-3 6 L2 -6 L7 1 L12 -13 L15 -6", "#40e7ff", 3);
     ctx.restore();
-    text(ctx, button.textContent, 79, 65, 20, 134, ink);
+    text(ctx, name, 79, 65, 20, 134, ink);
     rect(ctx, 25, 77, 108, 20, 9, ink);
     text(ctx, effect, 79, 87, 15, 96, cream);
   }

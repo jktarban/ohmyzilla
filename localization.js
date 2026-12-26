@@ -3,6 +3,8 @@
 // English keys are also the fallback. Columns follow the language order below.
 const gameLanguages = ["en", "fr", "it", "de", "es", "tr", "pt", "ru", "zh", "ja", "ko"];
 const gameTranslations = new Map(`
+Dodge rockets|Évite les roquettes|Schiva i razzi|Raketen ausweichen|Esquiva cohetes|Roketlerden kaç|Desvie dos foguetes|Уклоняйся от ракет|躲开火箭|ロケットを避けよう|로켓을 피하세요
+Get closer|Approche-toi|Avvicinati|Geh näher ran|Acércate|Yaklaş|Chegue mais perto|Подойди ближе|靠近目标|近づこう|더 가까이
 Hold to smash|Maintiens pour frapper|Tieni premuto|Gedrückt halten|Mantén pulsado|Basılı tut|Segure para bater|Зажми для удара|按住攻击|長押しで攻撃|길게 눌러 공격
 Smash a building|Détruis un immeuble|Abbatti un edificio|Zerstöre ein Haus|Derriba un edificio|Bir bina yık|Derrube um prédio|Снеси здание|摧毁一栋楼|ビルを壊す|건물 하나 파괴
 +{0} damage|+{0} dégâts|+{0} danni|+{0} Schaden|+{0} daño|+{0} hasar|+{0} dano|+{0} урона|伤害 +{0}|威力 +{0}|피해 +{0}

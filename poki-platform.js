@@ -8,7 +8,7 @@ class PokiPlatform {
     this.page = page;
     this.pendingEvents = [];
     this.milestones = new Set();
-    this.focused = true;
+    this.focused = page.hasFocus?.() ?? true;
     this.activePlayMs = 0;
     this.nextCheckpoint = 0;
     this.attackState = "no-press";
@@ -34,7 +34,7 @@ class PokiPlatform {
       this.reportGameplay();
     });
     host.addEventListener("pageshow", () => {
-      this.focused = true;
+      this.focused = page.hasFocus?.() ?? true;
       this.reportGameplay();
     });
 
@@ -60,6 +60,7 @@ class PokiPlatform {
     this.ready = true;
     this.send("playtestSetCanvas", this.canvas);
     this.send("gameLoadingFinished");
+    this.milestone("entry", "canvas", "ready");
     for (const event of this.pendingEvents) this.send("measure", ...event);
     this.pendingEvents.length = 0;
     this.reportGameplay();
@@ -68,6 +69,7 @@ class PokiPlatform {
   firstInput() {
     if (!this.sdk || this.interacted) return;
     this.interacted = true;
+    this.focused = this.page.hasFocus?.() ?? this.focused;
     this.milestone("controls", "first-input", "received");
     this.reportGameplay();
   }
@@ -79,8 +81,12 @@ class PokiPlatform {
 
   reportGameplay() {
     if (!this.sdk) return;
+    if (this.ready && this.focused && !this.page.hidden) this.milestone("entry", "canvas", "focused");
     const active = Boolean(this.interacted && this.focused && !this.paused && !this.page.hidden);
     if (!this.ready || active === Boolean(this.active)) return;
+    if (!active && this.offerAt !== undefined) {
+      this.milestone("power", "first-offer", this.paused ? "paused" : "background");
+    }
     this.active = active;
     this.trackActivePlaytime(active);
     if (!active && this.firstStop) {
@@ -108,6 +114,59 @@ class PokiPlatform {
         PLAY_SECONDS[this.nextCheckpoint] * 1000 - this.activePlayMs
       );
     }
+  }
+
+  activeMs() {
+    return this.activePlayMs + (this.active ? performance.now() - this.activeSince : 0);
+  }
+
+  firstOffer() {
+    if (this.offered) return;
+    this.offered = true;
+    this.offerAt = this.activeMs();
+    this.milestone("power", "first-offer", "shown");
+  }
+
+  selectedPower() {
+    if (this.offerAt === undefined) return;
+    this.checkFollowup();
+    this.milestone("power", "first-offer", this.activeMs() - this.offerAt <= 5000 ? "selected-by-5s" : "selected-later");
+    this.offerAt = undefined;
+    this.awaitHit = true;
+  }
+
+  checkFollowup() {
+    if (!this.active) return;
+    if (this.offerAt !== undefined && !this.offerStalled && this.activeMs() - this.offerAt >= 10000) {
+      this.offerStalled = true;
+      this.milestone("power", "first-offer", "open-10s");
+    }
+    if (this.retryAt !== undefined && this.activeMs() - this.retryAt >= 30000) {
+      this.retryAt = undefined;
+      this.milestone("survival", "first-retry", "played-30s");
+    }
+  }
+
+  runEnded() {
+    this.checkFollowup();
+    this.offerAt = this.retryAt = undefined;
+    this.awaitHit = false;
+  }
+
+  retry(elapsed) {
+    if (this.retried) return;
+    this.retried = true;
+    this.retryAt = this.activeMs();
+    this.milestone("survival", "first-retry", elapsed <= 10 ? "within-10s" : "later");
+  }
+
+  titanTime(step) {
+    const key = "titan-" + step;
+    if (this[key]) return;
+    this[key] = true;
+    const seconds = this.activeMs() / 1000;
+    this.milestone("titan-time", step, seconds < 60 ? "under-1m" : seconds < 120 ? "1-2m" :
+      seconds < 180 ? "2-3m" : seconds < 360 ? "3-6m" : "6m-plus");
   }
 
   controlSnapshot(label) {
@@ -138,6 +197,10 @@ class PokiPlatform {
   }
 
   attackHit(target) {
+    if (this.awaitHit) {
+      this.awaitHit = false;
+      this.milestone("power", "first-choice", "next-hit");
+    }
     if (this.attackState !== "pressed-without-hit") return;
     this.attackState = "hit";
     this.milestone("combat", "first-hit", target);

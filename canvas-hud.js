@@ -351,6 +351,56 @@ window.createCanvasHUD = function (renderer, mobile) {
     }
   }
 
+  // One reusable direction marker. Artwork only changes when the cue changes.
+  const pointer = sprite(17);
+  const cue = sprite(16);
+  let lastCue = "", cueWidth = 0;
+  const arrow = begin(pointer, 26, 26);
+  arrow.lineWidth = 3;
+  arrow.strokeStyle = "#111827";
+  arrow.fillStyle = "#ffdf39";
+  arrow.beginPath();
+  arrow.moveTo(13, 2);
+  arrow.lineTo(24, 23);
+  arrow.lineTo(13, 19);
+  arrow.lineTo(2, 23);
+  arrow.closePath();
+  arrow.fill();
+  arrow.stroke();
+  function hideGuide() {
+    pointer.visible = cue.visible = false;
+  }
+  hideGuide();
+
+  function guide(angle, caption, traffic) {
+    if (caption !== lastCue) {
+      lastCue = caption;
+      cueWidth = traffic ? 36 : 126;
+      const ctx = begin(cue, cueWidth, 29);
+      ctx.fillStyle = "#111827";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(0, 0, cueWidth, 29, 11);
+      else ctx.rect(0, 0, cueWidth, 29);
+      ctx.fill();
+      ctx.fillStyle = "#fff8cd";
+      ctx.font = traffic ? "18px sans-serif" : '700 14px Fredoka, sans-serif';
+      ctx.fillText(caption, cueWidth / 2, 15, cueWidth - 12);
+    }
+    const dx = Math.sin(angle), dy = -Math.cos(angle);
+    const radius = Math.min(125, innerWidth * 0.2, innerHeight * 0.17);
+    // Put longer instructions above the avatar, even on a narrow phone.
+    const x = innerWidth / 2 + (traffic ? radius : Math.min(radius, innerWidth * 0.12)) * dx;
+    const y = traffic ? Math.max(106, Math.min(innerHeight - 102, innerHeight * 0.49 + radius * dy))
+      : Math.max(123, innerHeight * 0.28);
+    cue.visible = pointer.visible = true;
+    cue.position.set(x, -y, -1);
+    const reach = 1 / Math.max(Math.abs(dx) / (cueWidth / 2 + 14), Math.abs(dy) / 28);
+    pointer.position.set(x + reach * dx, -y - reach * dy, -1);
+    pointer.rotation.z = -angle;
+    const scale = 24 + Math.sin(performance.now() * 0.007) * 2;
+    pointer.scale.set(scale, scale, 1);
+  }
+
   function refresh() {
     for (const panel of panels) invalidate(panel);
   }
@@ -402,5 +452,5 @@ window.createCanvasHUD = function (renderer, mobile) {
     renderer.autoClear = true;
   }
 
-  return { render, moveStick, resetStick, setMeter, popup, flash };
+  return { render, guide, hideGuide, moveStick, resetStick, setMeter, popup, flash };
 };

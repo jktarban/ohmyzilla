@@ -414,6 +414,22 @@
       return `${cx},${cz}`;
     }
 
+    // Intersections at the centers of city chunks are also traffic spawn lanes.
+    nearestCityRoad(x, z, out) {
+      const cx = Math.round(x / CHUNK_SIZE), cz = Math.round(z / CHUNK_SIZE);
+      let best = Infinity;
+      for (let i = cx - 4; i <= cx + 4; i++) {
+        for (let j = cz - 4; j <= cz + 4; j++) {
+          const d = (i * CHUNK_SIZE - x) ** 2 + (j * CHUNK_SIZE - z) ** 2;
+          if (d < 36 || d >= best || getChunkBiome(i, j) !== "city") continue;
+          best = d;
+          out.x = i * CHUNK_SIZE;
+          out.z = j * CHUNK_SIZE;
+        }
+      }
+      return best < Infinity;
+    }
+
     getChunkCoords(x, z) {
       return {
         cx: Math.round(x / CHUNK_SIZE),

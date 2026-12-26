@@ -33,7 +33,7 @@ function openBuilder(url) {
 }
 
 function releasePage() {
-  const html = fs
+  let html = fs
     .readFileSync(path.join(root, "index.html"), "utf8")
     .replace(/^\s*<!-- local-debug-start -->[\s\S]*?<!-- local-debug-end -->[ \t]*\r?\n?/m, "");
   if (!html.includes("<!-- poki-sdk-slot -->") || !html.includes('<html lang="en">')) {
@@ -43,6 +43,10 @@ function releasePage() {
     throw new Error("Release page must not include local debug menu");
   }
   for (const file of files) fs.accessSync(path.join(root, file), fs.constants.R_OK);
+  // Opt in only for a separate follow-up playtest, after measuring guidance.
+  if (process.argv.includes("--five-cars")) {
+    html = html.replace("<body>", '<body data-car-goal="5">');
+  }
   if (normal) {
     return html
       .replace(/^\s*<!-- poki-sdk-slot -->[ \t]*\r?$/m, "")
@@ -247,6 +251,11 @@ if (process.argv.includes("--check")) {
       console.error(error.message);
       process.exitCode = 1;
     });
+} else if (process.argv.includes("--build")) {
+  build().then(() => {
+    console.log(state.log);
+    if (!state.filename) process.exitCode = 1;
+  });
 } else {
   serve();
 }

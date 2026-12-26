@@ -807,11 +807,122 @@
   const powerButtons = evolution.querySelectorAll("button");
   let pendingPowers = 0;
   let playerBuildings = 0;
-  let attackRequested = false;
-  let connected = false;
-  let nextHint = 0;
+  const touchLayout = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
+  let idleSeconds = 0, movingSeconds = 0, unusedPower = 0, retrySeconds = 0;
+  let runMoved = false, runPressed = false, runHit = false;
+  let nextScan = 0, guideTarget = null, titanWon = false, guidingCars = false;
+  const road = { x: 0, z: 0 };
+  const approachHint = T("Get closer"), holdHint = T("Hold to smash"), clickHint = T("CLICK") + "  /  J";
+  const stageNames = ["first-building", "three-buildings", "two-enemies", "cars", "five-buildings",
+    "six-enemies", "fuel", "bowled", "roll", "landmarks"];
+
+  function stageEvent(action) {
+    if (!missionIdx || missionIdx > stageNames.length) return;
+    if (window.poki) window.poki.milestone("stage", stageNames[missionIdx - 1], action);
+  }
+
+  function wavePreview() {
+    const wave = Math.max(1, enemies.wave);
+    const left = 10 - wave % 10;
+    waveLabelEl.textContent = powers[0] + powers[1] + powers[2] > 0
+      ? wave + "   👹 " + (enemies.titans.active ? "!" : "−" + left)
+      : T("WAVE {0}", wave) + " / " + (wave + left);
+  }
+
+  function trafficTarget() {
+    let target = null, best = Infinity;
+    for (const car of world.cars) {
+      if (!car.alive) continue;
+      const distance = Math.hypot(car.x - player.x, car.z - player.z);
+      if (distance > best + 10) continue;
+      let clustered = false;
+      for (const other of world.cars) {
+        if (other !== car && other.alive && Math.abs(other.x - car.x) < 10 && Math.abs(other.z - car.z) < 10) {
+          clustered = true;
+          break;
+        }
+      }
+      const cost = distance - (clustered ? 10 : 0);
+      if (cost < best) { best = cost; target = car; }
+    }
+    if (target) return target;
+    return world.nearestCityRoad(player.x, player.z, road) ? road : null;
+  }
+
+  function nearestWall() {
+    let best = Infinity, target = null;
+    for (const b of world.activeBuildings) {
+      if (b.flattened || !b.layers.length) continue;
+      const distance = Math.hypot(Math.max(0, Math.abs(b.x - player.x) - b.w / 2),
+        Math.max(0, Math.abs(b.z - player.z) - b.d / 2));
+      if (distance < best) { best = distance; target = b; }
+    }
+    return target;
+  }
+
+  function updateGuidance(dt) {
+    if (document.hidden || !document.hasFocus() || promoRecording) {
+      hud.hideGuide();
+      return;
+    }
+    if (window.poki) window.poki.checkFollowup();
+    if (!firstInteracted) idleSeconds += dt;
+    if (runMoved && !runPressed) movingSeconds += dt;
+    if (pendingPowers && unusedPower < 10) {
+      unusedPower += dt;
+      if (unusedPower >= 10) {
+        evolution.classList.add("reminder");
+        pulsePill(evolution);
+      }
+    }
+    if (missionTransitioning) {
+      transitionSeconds -= dt;
+      if (transitionSeconds <= 0) startNextMission();
+    } else if (firstInteracted) {
+      currentMission.idle += dt;
+      if (!currentMission.stalled && currentMission.idle >= 10) {
+        currentMission.stalled = true;
+        stageEvent("stalled-10s");
+      }
+    }
+    const cars = !missionTransitioning && currentMission.type === "cars" && currentMission.idle >= 8;
+    const missed = runPressed && !runHit;
+    const showHold = !runPressed && (movingSeconds >= 3 || (!touchLayout.matches && !firstInteracted && idleSeconds >= 2));
+    if (!cars && !missed && !showHold) {
+      hud.hideGuide();
+      return;
+    }
+    if (guidingCars !== cars) {
+      nextScan = 0;
+      guidingCars = cars;
+    }
+    nextScan -= dt;
+    if (nextScan <= 0 || guideTarget?.flattened || guideTarget?.alive === false) {
+      nextScan = 0.4;
+      guideTarget = cars ? trafficTarget() : nearestWall();
+      if (cars && !currentMission.guided) {
+        currentMission.guided = true;
+        stageEvent(guideTarget && guideTarget !== road && Math.hypot(guideTarget.x - player.x, guideTarget.z - player.z) < 32
+          ? "traffic-near" : "traffic-far");
+      }
+    }
+    if (pendingPowers || !guideTarget) { hud.hideGuide(); return; }
+    if (cars && !currentMission.markerShown) {
+      currentMission.markerShown = true;
+      stageEvent("marker-shown");
+    }
+
+    if (!cars && showHold && !currentMission.pulsed) {
+      currentMission.pulsed = true;
+      if (touchLayout.matches) pulsePill(btnPunch);
+      if (window.poki) window.poki.milestone("entry", "attack-hint", touchLayout.matches ? "touch" : "desktop");
+    }
+    const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
+    const hint = cars ? "🚗" : missed ? approachHint : touchLayout.matches ? holdHint : clickHint;
+    hud.guide(angle, hint, cars);
+  }
+
   let moveStarted = false;
-  let moved = false;
   let moveOriginX = 0;
   let moveOriginZ = 0;
 
@@ -844,6 +955,11 @@
   }
 
   function earnPower() {
+    if (!pendingPowers) {
+      unusedPower = 0;
+      evolution.classList.remove("reminder");
+      if (window.poki) window.poki.firstOffer();
+    }
     pendingPowers++;
     updatePowerLabels();
     evolution.hidden = isPaused || player.dead;
@@ -854,6 +970,10 @@
     if (isPaused || player.dead || !pendingPowers) return;
     if (powerButtons[index].disabled) return;
     powers[index]++;
+    wavePreview();
+    unusedPower = 0;
+    evolution.classList.remove("reminder");
+    if (window.poki) window.poki.selectedPower();
     pendingPowers--;
     if (pendingPowers) updatePowerLabels();
     evolution.hidden = pendingPowers === 0;
@@ -878,7 +998,7 @@
   let missionIdx = 0;
   let currentMission = null;
   let missionTransitioning = false;
-  let missionNextTimer = null;
+  let transitionSeconds = 0;
 
   function startNextMission() {
     missionTransitioning = false;
@@ -887,12 +1007,18 @@
     const template = opening[missionIdx] || MISSION_POOL[index % MISSION_POOL.length];
     missionIdx++;
     currentMission = {
+      idle: 0,
       type: template.type,
       icon: template.icon,
       key: template.key,
-      target: template.baseTarget + round * (template.step || 0),
+      target: missionIdx === 4 && document.body.dataset.carGoal === "5"
+        ? 5 : template.baseTarget + round * (template.step || 0),
       count: 0,
     };
+    stageEvent("started");
+    if (missionIdx === 4) stageEvent(currentMission.target === 5 ? "goal-five" : "goal-ten");
+    nextScan = 0;
+    guideTarget = null;
     missionPill.style.background = "";
     updateMissionHUD();
   }
@@ -900,20 +1026,27 @@
   function updateMissionHUD() {
     if (!currentMission) return;
     missionIconEl.textContent = currentMission.icon;
-    missionTextEl.textContent = !connected && missionIdx === 1
-      ? T("Hold to smash") + (IS_MOBILE ? " 👊" : " · J")
+    missionTextEl.textContent = !runHit && missionIdx === 1
+      ? T("Hold to smash") + (touchLayout.matches ? " 👊" : " · " + T("CLICK") + " / J")
       : T(currentMission.key, currentMission.target);
     missionProgEl.textContent = `${currentMission.count}/${currentMission.target}`;
   }
 
   function progressMission(type, amount = 1) {
     if (!currentMission || missionTransitioning || currentMission.type !== type) return;
+    if (!currentMission.count) stageEvent("first-progress");
+    if (currentMission.idle >= 8 && type === "cars") {
+      stageEvent("resumed");
+      nextScan = 0;
+    }
+    currentMission.idle = 0;
     currentMission.count = Math.min(currentMission.target, currentMission.count + amount);
     updateMissionHUD();
     pulsePill(missionPill, 150);
 
     if (currentMission.count >= currentMission.target) {
       missionTransitioning = true;
+      stageEvent("completed");
       audio.playMissionClear();
       addScore(1500, false);
       if (window.poki) window.poki.milestone("progress", "mission", "cleared");
@@ -923,8 +1056,7 @@
       missionIconEl.textContent = "✅";
       missionTextEl.textContent = T("MISSION CLEAR!");
       missionPill.style.background = "#bbf7d0";
-      clearTimeout(missionNextTimer);
-      missionNextTimer = setTimeout(startNextMission, missionIdx < opening.length ? 600 : 1800);
+      transitionSeconds = missionIdx < opening.length ? 0.6 : 1.8;
     }
   }
 
@@ -1033,6 +1165,8 @@
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
+      hud.hideGuide();
+      if (window.poki) window.poki.runEnded();
       evolution.hidden = true;
       if (window.poki) window.poki.milestone("survival", "first-death", "reached");
       player.koTimer = 0.72;
@@ -1069,6 +1203,8 @@
         // Ignore storage errors in restricted environments
       }
     }
+    retrySeconds = 0;
+    retryBtn.dataset.tip = T(!runPressed ? "Hold to smash" : !runHit ? "Get closer" : !runMoved ? "Move & Climb" : "Dodge rockets");
     showRunCard(gameoverOverlay);
   }
 
@@ -1077,6 +1213,7 @@
   function pauseGame() {
     if (isPaused || player.dead) return;
     isPaused = true;
+    hud.hideGuide();
     evolution.hidden = true;
     showRunCard(pauseOverlay);
     clearActiveInputs();
@@ -1097,8 +1234,16 @@
   function retryGame(force = false) {
     if (!force && !player.dead) return;
     if (window.poki) window.poki.milestone("survival", force ? "restart" : "retry", "used");
-    if (!moved) moveStarted = false;
-    clearTimeout(missionNextTimer);
+    if (window.poki) {
+      if (force) window.poki.runEnded();
+      else window.poki.retry(retrySeconds);
+    }
+    runPressed = runHit = runMoved = titanWon = false;
+    movingSeconds = idleSeconds = nextScan = 0;
+    guideTarget = null;
+    hud.hideGuide();
+    moveStarted = false;
+    transitionSeconds = 0;
     missionIdx = 0;
     playerBuildings = 0;
     pendingPowers = 0;
@@ -1128,10 +1273,23 @@
     player.vz = 0;
     hitstopTimer = 0;
     camShake = 0;
-    // Place Zilla cleanly on the nearest open street intersection
+    // Preserve destruction, but give the next run a reachable first objective.
+    const wall = nearestWall();
     const cs = window.OHMYZILLA_CONST.CHUNK_SIZE;
     player.x = Math.round(player.x / cs) * cs;
     player.z = Math.round(player.z / cs) * cs;
+    if (wall) {
+      const street = Math.round(wall.x / cs) * cs;
+      const side = Math.sign(wall.x - street) || 1;
+      player.x = wall.x - side * (wall.w / 2 + 2);
+      player.z = wall.z;
+      player.facing = side * Math.PI / 2;
+      camYaw = player.facing + Math.PI - side * 1.28;
+    } else if (world.nearestCityRoad(player.x, player.z, road)) {
+      player.x = road.x;
+      player.z = road.z;
+    }
+    player.standingBuilding = null;
     player.y = 0.2;
     zilla.root.rotation.z = 0;
     zilla.root.rotation.x = 0;
@@ -1207,6 +1365,11 @@
   function handleEnemyHitResult(r, isStomp = false) {
     if (r.killed) {
       if (window.poki) window.poki.milestone("combat", r.isTitan ? "titan" : r.isBoss ? "miniboss" : "enemy", "defeated");
+      if (r.isTitan) {
+        titanWon = true;
+        if (window.poki) window.poki.titanTime("victory");
+        wavePreview();
+      }
       if (r.isBoss && !player.dead) earnPower();
       audio.playCarSmash();
       hitstopTimer = r.isBoss ? 0.08 : 0.04;
@@ -1303,9 +1466,14 @@
     hud.setMeter(threatFillEl, pct);
     if (info.spawnedWave) {
       const wave = info.wave;
-      waveLabelEl.textContent = T("WAVE {0}", wave) + " / " + (Math.floor(wave / 10) + 1) * 10;
+      wavePreview();
+      if (titanWon) {
+        titanWon = false;
+        if (window.poki) window.poki.titanTime("next-wave");
+      }
       if (window.poki) {
         if ([1, 3, 5, 10, 20].includes(wave)) window.poki.milestone("wave", String(wave), "started");
+        if (info.spawnedWave.isTitan) window.poki.titanTime("encounter");
         if (info.spawnedWave.isTitan) window.poki.milestone("combat", "titan", "encountered");
       }
       if (wave % 10 === 7) spawnComicPopup(player.x, player.y + 5, player.z, "👹 " + T("WAVE {0}", wave + 3), "big");
@@ -1427,6 +1595,7 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     if (isPaused || player.dead) return;
+    canvas.focus({ preventScroll: true });
     registerFirstInput();
     if (e.button === 2) {
       draggingCam = true;
@@ -1650,15 +1819,16 @@
 
   function pressAttack(source) {
     if (player.dead || isPaused) return;
-    attackRequested = true;
+    runPressed = true;
     if (window.poki) window.poki.attackPressed(source);
     triggerPunch();
   }
 
   function attackHit(target) {
-    if (connected || promoRecording || !attackRequested) return;
-    connected = true;
+    if (promoRecording || !runPressed || player.dead) return;
     if (window.poki) window.poki.attackHit(target);
+    if (runHit) return;
+    runHit = true;
     if (!missionTransitioning) updateMissionHUD();
   }
 
@@ -1715,7 +1885,7 @@
       audio.playPunchSwing();
       return;
     }
-    if (attackRequested && !promoRecording && !jabRecorded) recordJab();
+    if (runPressed && !promoRecording && !jabRecorded) recordJab();
     assistPunch();
     player.jabs = Math.min(2, player.jabs + 1);
     player.punchCooldown = combo >= 10 ? 0.17 : 0.24;
@@ -2081,6 +2251,8 @@
           if (currentMission?.type === "roll" && !missionTransitioning) {
             if (rollFlattened >= currentMission.target) progressMission("roll", 1);
             else {
+              if (!currentMission.count) stageEvent("first-progress");
+              currentMission.idle = 0;
               currentMission.count = rollFlattened;
               updateMissionHUD();
             }
@@ -2221,17 +2393,11 @@
     if (keys.KeyE) camYaw -= 2.2 * dt;
 
     const { ix, iz, mag } = getMoveInput();
-    if (moveStarted && !moved && mag > 0.12 && Math.hypot(player.x - moveOriginX, player.z - moveOriginZ) >= 1) {
-      moved = true;
+    if (moveStarted && !runMoved && mag > 0.12 && Math.hypot(player.x - moveOriginX, player.z - moveOriginZ) >= 1) {
+      runMoved = true;
       if (window.poki) window.poki.moved();
     }
     if (mouseAttack !== null || touchAttack !== null || keys.KeyJ || keys.KeyF || keys.Enter) triggerPunch();
-    if (!connected && !missionTransitioning && missionIdx === 1 && performance.now() >= nextHint) {
-      pulsePill(missionPill);
-      pulsePill(btnPunch);
-      nextHint = performance.now() + 1500;
-    }
-
     // Camera-relative world movement direction
     // Camera looks toward (-sin(camYaw), -cos(camYaw))
     const forwardX = -Math.sin(camYaw);
@@ -3417,6 +3583,13 @@
           fn();
         });
       };
+      wireDbg("dbg-traffic", () => {
+        if (player.dead || isPaused) return;
+        registerFirstInput();
+        missionIdx = opening.length;
+        startNextMission();
+        dbgPanel.hidden = true;
+      });
       wireDbg("dbg-crowded", () => {
         spawnCrowdedEnemies();
         setFpsOverlayVisible(true);
@@ -3761,8 +3934,17 @@
   let lastTime = performance.now();
   let frameCount = 0;
 
+  let guidanceTime = performance.now();
+  function resetGuidanceClock() { guidanceTime = performance.now(); }
+  window.addEventListener("focus", resetGuidanceClock);
+  document.addEventListener("visibilitychange", resetGuidanceClock);
+
   function tick(now) {
     requestAnimationFrame(tick);
+    const elapsed = Math.max(0, (now - guidanceTime) / 1000);
+    guidanceTime = now;
+    if (!gameoverOverlay.hidden && document.hasFocus() && !document.hidden) retrySeconds += elapsed;
+    if (!isPaused && !player.dead) updateGuidance(elapsed);
     if (isPaused) {
       hud.render(scene, camera, now);
       lastTime = now;
@@ -3991,6 +4173,10 @@
     isPaused: () => isPaused,
   };
 
+  canvas.tabIndex = -1;
+  touchLayout.addEventListener("change", () => {
+    if (!missionTransitioning) updateMissionHUD();
+  });
   startNextMission();
   // Compile pooled enemy, beam and pickup materials before the first fight can use them.
   world.updateStreaming(player.x, player.z, 0, 0);
