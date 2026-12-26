@@ -34,7 +34,12 @@
     civic: { wall: 0xcbd5e1, trim: 0xeab308, win: 0x64748b, door: 0x0f172a, accent: 0xeab308 },
     cabin: { wall: 0x92400e, trim: 0x78350f, win: 0xfef08a, door: 0x451a03, accent: 0xdc2626 },
     skyscraper: { wall: 0x334155, trim: 0x94a3b8, win: 0x38bdf8, door: 0x0f172a, accent: 0x0ea5e9 },
+    "factory-smelter": { wall: 0x9a3412, trim: 0x334155, win: 0xf97316, door: 0x1e293b, accent: 0xfacc15 },
+    "factory-chem": { wall: 0x475569, trim: 0x84cc16, win: 0x22d3ee, door: 0x1e293b, accent: 0xfacc15 },
+    "factory-power": { wall: 0x64748b, trim: 0x1e293b, win: 0x38bdf8, door: 0x0f172a, accent: 0xfacc15 },
+    "factory-robo": { wall: 0x1d4ed8, trim: 0xcbd5e1, win: 0xfef08a, door: 0x0f172a, accent: 0xf97316 },
   };
+  const FACTORY_THEMES = ["factory-smelter", "factory-chem", "factory-power", "factory-robo"];
 
   const PROP_META = {
     airliner: { radius: 5.8, yOffset: 2.1, points: 275, threat: 24, colors: [0xf8fafc, 0x0ea5e9, 0x64748b], word: "CRASH!" },
@@ -123,16 +128,18 @@
     construction: [["crane", 4, -4], ["excavator", -4, 2], ["fuel", 4, 4]],
     military: [["camp-tent", -4.5, -4], ["camp-tent", 4, -4], ["camp-truck", 4, 4]],
     police: [["police-car", -4, 6], ["police-car", 4, 6]],
+    factory: [["fuel", -6.4, 6.2], ["fuel", 6.4, 6.2]],
   };
   const sitePads = new Map();
   function getSitePad(kind) {
     if (!sitePads.has(kind)) {
       const construction = kind === "construction";
+      const factory = kind === "factory";
       const boxes = [{ x: 0, y: 0.24, z: 0, w: 17, h: 0.12, d: 17,
-        color: construction ? 0xb6804d : kind === "military" ? 0x788952 : 0x566982 }];
+        color: construction ? 0xb6804d : factory ? 0x475569 : kind === "military" ? 0x788952 : 0x566982 }];
       for (let i = -6; i <= 6; i += 3) {
         boxes.push({ x: i, y: 0.32, z: 8, w: 1.5, h: 0.08, d: 0.55,
-          color: construction ? 0xfacc15 : 0xe2e8f0 });
+          color: (construction || factory) ? 0xfacc15 : 0xe2e8f0 });
       }
       sitePads.set(kind, VoxelToon.buildVoxelGeometry(boxes));
     }
@@ -382,6 +389,9 @@
       this.cars = [];
       this.carGroup = new THREE.Group();
       this.scene.add(this.carGroup);
+
+      // Pooled animated voxel smoke / steam / vapor for all factories (1 InstancedMesh = 1 draw call!)
+      this.initFactorySmoke(IS_MOBILE ? 36 : 84);
 
       this.stats = {
         loadedChunks: 0,
@@ -844,9 +854,11 @@
         const siteSeed = hash2D(cx, cz, qIdx + 703);
         let site;
         if (cx === 0 && cz === 1 && qIdx < 2) site = qIdx === 0 ? "construction" : "police";
+        else if (cx === 0 && cz === 1 && qIdx === 2) site = "factory";
         else if (cx === 1 && cz === 1 && qIdx === 0) site = "military";
-        else if ((Math.abs(cx) > 1 || Math.abs(cz) > 1) && siteSeed % 15 === 0) {
-          site = ["construction", "military", "police"][(siteSeed >>> 8) % 3];
+        else if (cx === 1 && cz === 1 && qIdx >= 1) site = "factory";
+        else if ((Math.abs(cx) > 1 || Math.abs(cz) > 1) && siteSeed % 11 === 0) {
+          site = ["construction", "military", "police", "factory", "factory"][(siteSeed >>> 8) % 5];
         }
         if (site) {
           const pad = new THREE.Mesh(getSitePad(site), VoxelToon.getToonVertexMaterial());
@@ -856,7 +868,16 @@
           for (const [i, [kind, dx, dz]] of SITE_PROPS[site].entries()) {
             addProp(`p:${cx}:${cz}:${qIdx}:${site}:${i}`, kind, qx + dx, qz + dz);
           }
-          if (site !== "construction") {
+          if (site === "factory") {
+            // Showcase all 4 distinct large factory variations across industrial yards!
+            const fIdx = (cx === 0 && cz === 1) ? 0
+              : (cx === 1 && cz === 1) ? (qIdx % FACTORY_THEMES.length)
+              : (siteSeed >>> 12) % FACTORY_THEMES.length;
+            const theme = FACTORY_THEMES[fIdx];
+            const layers = theme === "factory-power" || theme === "factory-smelter" ? 3 : 2 + ((siteSeed >>> 16) % 2);
+            const spec = { theme, lx: qx, lz: qz - 1.2, w: 13.4, d: 11.4 };
+            addBuilding(`b:${cx}:${cz}:${qIdx}:${site}`, spec, layers, THEME_PALETTES[theme], fIdx);
+          } else if (site !== "construction") {
             const theme = site === "military" ? "barracks" : "police";
             const spec = { theme, lx: qx, lz: qz + (site === "military" ? 3 : -2), w: site === "military" ? 5.5 : 12, d: 7 };
             if (site === "military") spec.lx -= 4;
@@ -931,17 +952,19 @@
           chosenTheme = startThemes[qIdx % startThemes.length];
         } else {
           const roll = rand();
-          if (roll < 0.12) chosenTheme = "restaurant";
-          else if (roll < 0.22) chosenTheme = "gym";
-          else if (roll < 0.31) chosenTheme = "donut";
-          else if (roll < 0.39) chosenTheme = "hospital";
-          else if (roll < 0.47) chosenTheme = "mall";
-          else if (roll < 0.54) chosenTheme = "civic";
-          else if (roll < 0.72) chosenTheme = "skyscraper";
+          if (roll < 0.11) chosenTheme = "restaurant";
+          else if (roll < 0.2) chosenTheme = "gym";
+          else if (roll < 0.28) chosenTheme = "donut";
+          else if (roll < 0.35) chosenTheme = "hospital";
+          else if (roll < 0.42) chosenTheme = "mall";
+          else if (roll < 0.48) chosenTheme = "civic";
+          else if (roll < 0.62) chosenTheme = FACTORY_THEMES[Math.floor(rand() * FACTORY_THEMES.length)];
+          else if (roll < 0.78) chosenTheme = "skyscraper";
           else chosenTheme = "tower";
         }
 
-        // Building lot! Landmarks get a full lot; towers sometimes split into 2
+        // Building lot! Landmarks and large factories get a full wide lot; towers sometimes split into 2
+        const isLargeFactory = chosenTheme.startsWith("factory-");
         const doubleLot = chosenTheme === "tower" && rand() < 0.38;
         const specs = residential
           ? [-1, 1].map((side, i) => ({
@@ -956,8 +979,8 @@
               {
                 lx: qx,
                 lz: qz,
-                w: chosenTheme === "mall" ? 12.0 : 8.8 + Math.floor(rand() * 3) * 1.4,
-                d: chosenTheme === "mall" ? 12.0 : 8.8 + Math.floor(rand() * 3) * 1.4,
+                w: isLargeFactory ? 13.4 : chosenTheme === "mall" ? 12.0 : 8.8 + Math.floor(rand() * 3) * 1.4,
+                d: isLargeFactory ? 11.8 : chosenTheme === "mall" ? 12.0 : 8.8 + Math.floor(rand() * 3) * 1.4,
                 slot: qIdx * 2,
                 theme: chosenTheme,
               },
@@ -968,6 +991,7 @@
           let totalLayers;
           if (spec.theme === "house") totalLayers = 1;
           else if (spec.theme === "restaurant" || spec.theme === "donut") totalLayers = 2 + Math.floor(rand() * 2);
+          else if (spec.theme.startsWith("factory-")) totalLayers = 2 + Math.floor(rand() * 2);
           else if (spec.theme === "gym" || spec.theme === "mall") totalLayers = 3 + Math.floor(rand() * 2);
           else if (spec.theme === "hospital" || spec.theme === "civic") totalLayers = 4 + Math.floor(rand() * 2);
           else if (spec.theme === "skyscraper") totalLayers = IS_MOBILE ? 6 + Math.floor(rand() * 3) : 10 + Math.floor(rand() * 6); // Towering skyscrapers (lean on mobile!)
@@ -1240,10 +1264,137 @@
       return 0.2 + topLayer.y + building.layerHeight * 0.5;
     }
 
+    initFactorySmoke(capacity) {
+      this._smokeDummy = new THREE.Object3D();
+      this._smokeColor = new THREE.Color();
+      this._smokeZeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+      const smokeMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      this.factorySmokeMesh = new THREE.InstancedMesh(VoxelToon.getUnitBox(), smokeMat, capacity);
+      this.factorySmokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.factorySmokeMesh.frustumCulled = false;
+      this.scene.add(this.factorySmokeMesh);
+      this.factorySmokePuffs = [];
+      for (let i = 0; i < capacity; i++) {
+        this.factorySmokeMesh.setMatrixAt(i, this._smokeZeroMat);
+        this.factorySmokeMesh.setColorAt(i, this._smokeColor.setHex(0xe2e8f0));
+        this.factorySmokePuffs.push({
+          active: false,
+          x: 0,
+          y: 0,
+          z: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          rx: 0,
+          ry: 0,
+          spin: 0,
+          life: 0,
+          maxLife: 2.2,
+          baseSize: 1.2,
+          peakSize: 2.6,
+        });
+      }
+      this.factorySmokeMesh.instanceMatrix.needsUpdate = true;
+      if (this.factorySmokeMesh.instanceColor) this.factorySmokeMesh.instanceColor.needsUpdate = true;
+      this.smokeCursor = 0;
+    }
+
+    spawnFactorySmokePuff(x, y, z, baseSize, peakSize, riseSpeed, maxLife, colorHex) {
+      const idx = this.smokeCursor;
+      this.smokeCursor = (this.smokeCursor + 1) % this.factorySmokePuffs.length;
+      const p = this.factorySmokePuffs[idx];
+      p.active = true;
+      p.x = x + (Math.random() - 0.5) * 0.45;
+      p.y = y;
+      p.z = z + (Math.random() - 0.5) * 0.45;
+      p.vx = 1.15 + Math.random() * 0.85; // gentle city breeze drift
+      p.vy = riseSpeed * (0.85 + Math.random() * 0.3);
+      p.vz = -0.35 + (Math.random() - 0.5) * 0.7;
+      p.rx = Math.random() * Math.PI;
+      p.ry = Math.random() * Math.PI;
+      p.spin = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.9);
+      p.maxLife = maxLife * (0.85 + Math.random() * 0.3);
+      p.life = p.maxLife;
+      p.baseSize = baseSize;
+      p.peakSize = peakSize;
+      this.factorySmokeMesh.setColorAt(idx, this._smokeColor.setHex(colorHex));
+      if (this.factorySmokeMesh.instanceColor) this.factorySmokeMesh.instanceColor.needsUpdate = true;
+    }
+
+    updateFactorySmoke(dt) {
+      // Emit rising smoke, steam, and chemical vapor from intact factory roofs!
+      for (let i = 0; i < this.activeBuildings.length; i++) {
+        const b = this.activeBuildings[i];
+        if (b.flattened || !b.layers.length) continue;
+        const theme = b.theme;
+        if (theme !== "factory-smelter" && theme !== "factory-power" && theme !== "factory-chem") continue;
+        const top = b.layers[b.layers.length - 1];
+        if (!top.isRoof) continue;
+
+        b.smokeTimer = (b.smokeTimer ?? Math.random() * 0.4) - dt;
+        if (b.smokeTimer > 0) continue;
+
+        const roofY = 0.2 + top.y + b.layerHeight * 0.5;
+        if (theme === "factory-smelter") {
+          b.smokeTimer = IS_MOBILE ? 0.38 : 0.24;
+          b.smokeStackIdx = ((b.smokeStackIdx ?? 0) + 1) % 3;
+          const s = b.smokeStackIdx;
+          const sx = b.x + b.w * 0.22;
+          const sz = b.z - b.d * 0.28 + s * (b.d * 0.28);
+          const sh = 4.6 + (s === 1 ? 1.4 : 0);
+          const col = Math.random() < 0.5 ? 0xe2e8f0 : 0x94a3b8;
+          this.spawnFactorySmokePuff(sx, roofY + sh + 0.55, sz, 1.05, 2.65, 3.2, 2.4, col);
+        } else if (theme === "factory-power") {
+          b.smokeTimer = IS_MOBILE ? 0.42 : 0.26;
+          const col = Math.random() < 0.55 ? 0xf8fafc : 0xe0f2fe;
+          this.spawnFactorySmokePuff(b.x - b.w * 0.16, roofY + 5.1, b.z - 0.3, 1.85, 4.1, 3.6, 2.7, col);
+        } else if (theme === "factory-chem") {
+          b.smokeTimer = IS_MOBILE ? 0.55 : 0.34;
+          const col = Math.random() < 0.5 ? 0x4ade80 : 0x86efac;
+          this.spawnFactorySmokePuff(b.x + (Math.random() - 0.5) * 2.4, roofY + 1.75, b.z + b.d * 0.25, 0.72, 1.75, 2.2, 1.8, col);
+        }
+      }
+
+      let dirty = false;
+      for (let i = 0; i < this.factorySmokePuffs.length; i++) {
+        const p = this.factorySmokePuffs[i];
+        if (!p.active) continue;
+        dirty = true;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.active = false;
+          this.factorySmokeMesh.setMatrixAt(i, this._smokeZeroMat);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rx += p.spin * dt;
+        p.ry += p.spin * 0.7 * dt;
+        const t = 1 - p.life / p.maxLife;
+        // Swell smoothly into a big cartoon cloud, then shrink away cleanly at the top!
+        const size = t < 0.65
+          ? p.baseSize + (p.peakSize - p.baseSize) * (t / 0.65)
+          : p.peakSize * Math.max(0.01, (1 - t) / 0.35);
+        this._smokeDummy.position.set(p.x, p.y, p.z);
+        this._smokeDummy.rotation.set(p.rx, p.ry, 0);
+        this._smokeDummy.scale.setScalar(size);
+        this._smokeDummy.updateMatrix();
+        this.factorySmokeMesh.setMatrixAt(i, this._smokeDummy.matrix);
+      }
+      if (dirty) this.factorySmokeMesh.instanceMatrix.needsUpdate = true;
+    }
+
     /**
      * Animate falling building layers and squash-and-stretch bounces!
      */
     updateBuildings(dt) {
+      this.updateFactorySmoke(dt);
       let landedAny = false;
       for (let i = 0; i < this.activeBuildings.length; i++) {
         const b = this.activeBuildings[i];

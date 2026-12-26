@@ -107,6 +107,11 @@
     return shared.outlineMat;
   };
 
+  VoxelToon.getEnemyOutlineMaterial = function () {
+    VoxelToon.init();
+    return shared.enemyOutlineMat;
+  };
+
   VoxelToon.getEdgeLineMaterial = function () {
     VoxelToon.init();
     return shared.edgeLineMat;
@@ -549,8 +554,36 @@
       }
 
       // Ground floor storefront awnings & signs
+      const isFactory = theme.startsWith("factory-");
       if (isGround) {
-        if (theme === "restaurant" || theme === "donut") {
+        if (isFactory) {
+          // Wide steel cargo loading bay doors + yellow/black hazard bumper stripes on front & back!
+          const bayW = Math.min(w * 0.42, 4.4);
+          boxes.push({ x: -w * 0.22, y: -h * 0.08, z: d * 0.5 + 0.14, w: bayW, h: h * 0.7, d: 0.28, color: 0x1e293b });
+          boxes.push({ x: w * 0.22, y: -h * 0.08, z: d * 0.5 + 0.14, w: bayW, h: h * 0.7, d: 0.28, color: 0x334155 });
+          // Roll-up shutter ribs
+          for (let r = -1; r <= 1; r++) {
+            boxes.push({ x: -w * 0.22, y: -h * 0.08 + r * 0.52, z: d * 0.5 + 0.24, w: bayW - 0.3, h: 0.16, d: 0.16, color: 0x64748b });
+            boxes.push({ x: w * 0.22, y: -h * 0.08 + r * 0.52, z: d * 0.5 + 0.24, w: bayW - 0.3, h: 0.16, d: 0.16, color: 0x64748b });
+          }
+          // Bold hazard caution stripe bar above loading bays
+          const stripes = 6;
+          const sw = (w * 0.86) / stripes;
+          for (let s = 0; s < stripes; s++) {
+            boxes.push({
+              x: -w * 0.43 + sw * (s + 0.5),
+              y: h * 0.34,
+              z: d * 0.5 + 0.3,
+              w: sw,
+              h: 0.36,
+              d: 0.52,
+              color: s % 2 === 0 ? 0xfacc15 : 0x1e293b,
+            });
+          }
+          // Heavy exterior vertical steel pipes on sides
+          boxes.push({ x: w * 0.5 + 0.26, y: 0, z: -d * 0.22, w: 0.45, h: h - 0.1, d: 0.45, color: palette.accent });
+          boxes.push({ x: -w * 0.5 - 0.26, y: 0, z: d * 0.22, w: 0.45, h: h - 0.1, d: 0.45, color: palette.accent });
+        } else if (theme === "restaurant" || theme === "donut") {
           // Striped awning!
           const stripes = 5;
           const sw = (w * 0.8) / stripes;
@@ -629,6 +662,61 @@
           boxes.push({ x: 0, y: h * 0.5 + 2.1, z: 0, w: w * 0.44, h: 1.3, d: d * 0.44, color: palette.wall });
           boxes.push({ x: 0, y: h * 0.5 + 4.4, z: 0, w: 0.48, h: 3.6, d: 0.48, color: 0xe2e8f0 });
           boxes.push({ x: 0, y: h * 0.5 + 6.4, z: 0, w: 0.75, h: 0.75, d: 0.75, color: 0xef4444 }); // blinking-style red beacon
+        } else if (theme === "factory-smelter") {
+          // STEEL MILL / SMOKESTACK FACTORY: 3 towering striped chimneys + glowing furnace vent + rising voxel smoke!
+          boxes.push({ x: -w * 0.22, y: h * 0.5 + 0.75, z: 0.4, w: w * 0.48, h: 1.4, d: d * 0.65, color: 0x334155 });
+          boxes.push({ x: -w * 0.22, y: h * 0.5 + 1.52, z: 0.4, w: w * 0.34, h: 0.32, d: d * 0.45, color: 0xf97316 }); // furnace glow
+          for (let s = 0; s < 3; s++) {
+            const sx = w * 0.22;
+            const sz = -d * 0.28 + s * (d * 0.28);
+            const sh = 4.6 + (s === 1 ? 1.4 : 0);
+            boxes.push({ x: sx, y: h * 0.5 + sh * 0.5, z: sz, w: 1.55, h: sh, d: 1.55, color: 0x475569 });
+            boxes.push({ x: sx, y: h * 0.5 + sh - 0.9, z: sz, w: 1.68, h: 0.55, d: 1.68, color: 0xef4444 }); // warning band
+            boxes.push({ x: sx, y: h * 0.5 + sh - 1.55, z: sz, w: 1.68, h: 0.45, d: 1.68, color: 0xf8fafc });
+            boxes.push({ x: sx, y: h * 0.5 + sh + 0.2, z: sz, w: 1.8, h: 0.35, d: 1.8, color: 0x1e293b }); // rim
+          }
+        } else if (theme === "factory-chem") {
+          // CHEMICAL REFINERY PLANT: Twin giant pressurized silos, yellow pipe bridge & glowing neon vat!
+          for (const side of [-1, 1]) {
+            const sx = side * (w * 0.25);
+            boxes.push({ x: sx, y: h * 0.5 + 1.85, z: -d * 0.14, w: 3.4, h: 3.6, d: 3.4, color: 0xe2e8f0 });
+            boxes.push({ x: sx, y: h * 0.5 + 2.35, z: -d * 0.14, w: 3.6, h: 0.55, d: 3.6, color: 0x84cc16 }); // toxic stripe
+            boxes.push({ x: sx, y: h * 0.5 + 3.85, z: -d * 0.14, w: 2.5, h: 0.65, d: 2.5, color: 0x94a3b8 }); // dome cap
+          }
+          // Overhead yellow connecting pipes
+          boxes.push({ x: 0, y: h * 0.5 + 2.8, z: -d * 0.14, w: w * 0.55, h: 0.55, d: 0.55, color: 0xfacc15 });
+          boxes.push({ x: 0, y: h * 0.5 + 1.9, z: -d * 0.14, w: w * 0.55, h: 0.45, d: 0.45, color: 0xf97316 });
+          // Glowing bubbling neon-green chemical vat in front!
+          boxes.push({ x: 0, y: h * 0.5 + 0.75, z: d * 0.25, w: 4.4, h: 1.35, d: 2.6, color: 0x334155 });
+          boxes.push({ x: 0, y: h * 0.5 + 1.42, z: d * 0.25, w: 3.8, h: 0.35, d: 2.0, color: 0x4ade80 });
+          boxes.push({ x: -0.9, y: h * 0.5 + 1.8, z: d * 0.25, w: 0.75, h: 0.65, d: 0.75, color: 0x86efac });
+          boxes.push({ x: 0.85, y: h * 0.5 + 1.95, z: d * 0.2, w: 0.6, h: 0.75, d: 0.6, color: 0x86efac });
+        } else if (theme === "factory-power") {
+          // POWER PLANT / COOLING TOWER STATION: Giant stepped cooling tower + twin glowing cyan Tesla coils!
+          boxes.push({ x: -w * 0.16, y: h * 0.5 + 1.1, z: -0.3, w: 5.4, h: 2.1, d: 5.4, color: 0x94a3b8 });
+          boxes.push({ x: -w * 0.16, y: h * 0.5 + 2.9, z: -0.3, w: 4.3, h: 1.8, d: 4.3, color: 0xcbd5e1 });
+          boxes.push({ x: -w * 0.16, y: h * 0.5 + 4.4, z: -0.3, w: 4.8, h: 1.4, d: 4.8, color: 0x94a3b8 }); // flared top
+          boxes.push({ x: -w * 0.16, y: h * 0.5 + 4.8, z: -0.3, w: 4.95, h: 0.42, d: 4.95, color: 0xfacc15 }); // hazard rim
+          // Twin high-voltage cyan Tesla coils!
+          for (const sz of [-d * 0.22, d * 0.22]) {
+            const tx = w * 0.28;
+            boxes.push({ x: tx, y: h * 0.5 + 1.5, z: sz, w: 1.15, h: 2.9, d: 1.15, color: 0x334155 });
+            boxes.push({ x: tx, y: h * 0.5 + 1.2, z: sz, w: 1.85, h: 0.35, d: 1.85, color: 0x38bdf8 });
+            boxes.push({ x: tx, y: h * 0.5 + 2.0, z: sz, w: 1.65, h: 0.35, d: 1.65, color: 0x38bdf8 });
+            boxes.push({ x: tx, y: h * 0.5 + 3.25, z: sz, w: 1.45, h: 1.15, d: 1.45, color: 0x7dd3fc }); // glowing orb
+          }
+        } else if (theme === "factory-robo") {
+          // MEGA ASSEMBLY / SAWTOOTH FOUNDRY: Iconic sawtooth skylight bays + overhead yellow gantry crane!
+          for (let bay = -1; bay <= 1; bay++) {
+            const bz = bay * (d * 0.28);
+            boxes.push({ x: 0, y: h * 0.5 + 0.75, z: bz, w: w * 0.86, h: 1.35, d: d * 0.22, color: 0x475569 });
+            boxes.push({ x: 0, y: h * 0.5 + 1.5, z: bz - 0.35, w: w * 0.82, h: 0.65, d: d * 0.14, color: 0x38bdf8 }); // skylight
+          }
+          // Overhead yellow gantry crane spanning the roof!
+          boxes.push({ x: -w * 0.36, y: h * 0.5 + 2.2, z: 0, w: 0.75, h: 4.2, d: 0.75, color: 0xfacc15 });
+          boxes.push({ x: w * 0.36, y: h * 0.5 + 2.2, z: 0, w: 0.75, h: 4.2, d: 0.75, color: 0xfacc15 });
+          boxes.push({ x: 0, y: h * 0.5 + 4.15, z: 0, w: w * 0.84, h: 0.75, d: 0.95, color: 0xf97316 }); // crane beam
+          boxes.push({ x: 1.1, y: h * 0.5 + 3.45, z: 0, w: 1.3, h: 0.95, d: 1.2, color: 0x1e293b }); // trolley hoist
         } else if (theme === "cabin") {
           // Stepped pitched wooden cabin / barn roof!
           boxes.push({ x: 0, y: h * 0.5 + 0.48, z: 0, w: w + 0.5, h: 0.8, d: d + 0.5, color: 0x991b1b });
@@ -1132,14 +1220,7 @@
       fireRate: 2.1,
       damage: 8,
       hasRotor: true,
-      boxes: [
-        { x: 0, y: 0, z: 0.2, w: 1.8, h: 1.3, d: 2.6, color: 0xffffff },
-        { x: 0, y: 0.25, z: 1.25, w: 1.45, h: 0.85, d: 0.9, color: 0x38bdf8 }, // cockpit
-        { x: 0, y: 0.1, z: -1.9, w: 0.5, h: 0.55, d: 2.2, color: 0xd1d5db }, // tail boom
-        { x: 0, y: 0.55, z: -2.85, w: 0.25, h: 1.0, d: 0.55, color: 0xffffff }, // tail fin
-        { x: -0.75, y: -0.85, z: 0.2, w: 0.22, h: 0.22, d: 2.4, color: 0x334155 }, // skid L
-        { x: 0.75, y: -0.85, z: 0.2, w: 0.22, h: 0.22, d: 2.4, color: 0x334155 }, // skid R
-      ],
+      boxes: [],
     },
     {
       id: "drone",
@@ -1153,14 +1234,7 @@
       fireRate: 1.75,
       damage: 6,
       hasRotor: true,
-      boxes: [
-        { x: 0, y: 0, z: 0, w: 1.5, h: 0.7, d: 1.5, color: 0xffffff },
-        { x: 0, y: 0, z: 0.8, w: 0.65, h: 0.45, d: 0.3, color: 0xef4444 }, // red eye
-        { x: -1.1, y: 0.15, z: 1.0, w: 0.75, h: 0.22, d: 0.75, color: 0x334155 },
-        { x: 1.1, y: 0.15, z: 1.0, w: 0.75, h: 0.22, d: 0.75, color: 0x334155 },
-        { x: -1.1, y: 0.15, z: -1.0, w: 0.75, h: 0.22, d: 0.75, color: 0x334155 },
-        { x: 1.1, y: 0.15, z: -1.0, w: 0.75, h: 0.22, d: 0.75, color: 0x334155 },
-      ],
+      boxes: [],
     },
     {
       id: "tank",
@@ -1173,13 +1247,7 @@
       hp: 2,
       fireRate: 2.3,
       damage: 10,
-      boxes: [
-        { x: 0, y: 0.65, z: 0, w: 2.4, h: 0.85, d: 3.0, color: 0xffffff },
-        { x: -1.25, y: 0.42, z: 0, w: 0.45, h: 0.82, d: 3.1, color: 0x1f2937 },
-        { x: 1.25, y: 0.42, z: 0, w: 0.45, h: 0.82, d: 3.1, color: 0x1f2937 },
-        { x: 0, y: 1.35, z: -0.1, w: 1.5, h: 0.75, d: 1.6, color: 0xe5e7eb },
-        { x: 0, y: 1.4, z: 1.35, w: 0.38, h: 0.38, d: 1.8, color: 0x334155 }, // barrel
-      ],
+      boxes: [],
     },
     {
       id: "crab",
@@ -1221,13 +1289,7 @@
       hp: 1,
       fireRate: 1.9,
       damage: 9,
-      boxes: [
-        { x: 0, y: 0, z: 0, w: 1.0, h: 0.75, d: 3.6, color: 0xffffff },
-        { x: 0, y: 0.42, z: 0.65, w: 0.68, h: 0.45, d: 1.1, color: 0x38bdf8 },
-        { x: 0, y: -0.05, z: -0.3, w: 3.8, h: 0.22, d: 1.4, color: 0xffffff }, // wings
-        { x: 0, y: 0.55, z: -1.4, w: 0.25, h: 0.95, d: 0.8, color: 0xd1d5db }, // tail fin
-        { x: 0, y: 0, z: -1.9, w: 0.6, h: 0.5, d: 0.35, color: 0xf97316 }, // thruster
-      ],
+      boxes: [],
     },
     {
       id: "laser-truck",
@@ -1240,16 +1302,7 @@
       hp: 2,
       fireRate: 2.2,
       damage: 11,
-      boxes: [
-        { x: 0, y: 0.85, z: 0, w: 2.0, h: 1.15, d: 3.3, color: 0xffffff },
-        { x: 0, y: 1.25, z: 1.1, w: 1.75, h: 0.65, d: 0.9, color: 0x38bdf8 },
-        { x: 0, y: 1.85, z: -0.5, w: 1.25, h: 0.95, d: 0.35, color: 0xfef08a }, // dish
-        { x: 0, y: 1.85, z: -0.1, w: 0.35, h: 0.35, d: 0.75, color: 0xef4444 }, // emitter
-        { x: -1.05, y: 0.35, z: 1.05, w: 0.32, h: 0.68, d: 0.68, color: 0x1f2937 },
-        { x: 1.05, y: 0.35, z: 1.05, w: 0.32, h: 0.68, d: 0.68, color: 0x1f2937 },
-        { x: -1.05, y: 0.35, z: -1.05, w: 0.32, h: 0.68, d: 0.68, color: 0x1f2937 },
-        { x: 1.05, y: 0.35, z: -1.05, w: 0.32, h: 0.68, d: 0.68, color: 0x1f2937 },
-      ],
+      boxes: [],
     },
     {
       id: "spider",
@@ -1277,11 +1330,7 @@
       hp: 2,
       fireRate: 1.85,
       damage: 10,
-      boxes: [
-        { x: 0, y: 0, z: 0, w: 3.1, h: 0.65, d: 3.1, color: 0xffffff },
-        { x: 0, y: 0.65, z: 0, w: 1.65, h: 0.9, d: 1.65, color: 0x7dd3fc }, // glass dome
-        { x: 0, y: -0.42, z: 0, w: 1.5, h: 0.28, d: 1.5, color: 0xfef08a }, // glow ring
-      ],
+      boxes: [],
     },
     {
       id: "mecha",
@@ -1299,9 +1348,13 @@
     },
   ];
 
-  const enemyGeoCache = new Map();
   const enemyPartGeoCache = new Map();
   let sharedRotorGeom = null;
+  let sharedMiniRotorGeom = null;
+  let sharedTailRotorGeom = null;
+  let sharedFlameGeom = null;
+  let sharedGlowMatCyan = null;
+  let sharedGlowMatFlame = null;
 
   VoxelToon.ENEMY_SPECS = ENEMY_SPECS;
 
@@ -1346,7 +1399,7 @@
 
   /**
    * Build a FULL GODZILLA-SIZED articulated enemy creature rig (same height/presence as Zilla!)
-   * with animated legs, arms/claws, torso, jaw, and tail!
+   * with animated legs, arms/claws, torso, jaw, and 2-segment tail!
    */
   function createArticulatedEnemyCreature(spec, tintHex) {
     const group = new THREE.Group();
@@ -1364,47 +1417,83 @@
     let leftLeg = null;
     let rightLeg = null;
     let tail = null;
+    let tail2 = null;
     const extraLegs = [];
 
     if (spec.id === "dino" || spec.id === "mecha") {
       const isMecha = spec.id === "mecha";
       // Full Zilla-scale torso (y = 2.65!)
       torso.position.set(0, 2.65, 0);
-      torso.add(
-        createEnemyPart([
-          { x: 0, y: 0, z: 0, w: 2.35, h: 2.55, d: 2.05, color: 0xffffff },
-          { x: 0, y: 1.38, z: 0.1, w: 1.95, h: 0.78, d: 1.75, color: 0xffffff },
-          { x: 0, y: -0.2, z: 0.88, w: 1.5, h: 1.9, d: 0.42, color: isMecha ? 0xcbd5e1 : 0xfef08a }, // belly plate
-          // Iconic dorsal spikes
-          { x: 0, y: 1.35, z: -1.0, w: 0.44, h: 0.72, d: 0.72, color: isMecha ? 0x38bdf8 : 0xfef08a },
-          { x: 0, y: 0.45, z: -1.25, w: 0.56, h: 1.05, d: 1.05, color: isMecha ? 0xef4444 : 0xf97316 },
-          { x: 0, y: -0.5, z: -1.22, w: 0.52, h: 0.95, d: 0.95, color: isMecha ? 0x38bdf8 : 0xfef08a },
-        ], bodyMat)
-      );
+      const torsoBoxes = [
+        { x: 0, y: 0, z: 0, w: 2.38, h: 2.58, d: 2.08, color: 0xffffff },
+        { x: 0, y: 1.38, z: 0.1, w: 2.0, h: 0.82, d: 1.8, color: 0xffffff },
+        { x: 0, y: -0.2, z: 0.9, w: 1.54, h: 1.92, d: 0.44, color: isMecha ? 0xcbd5e1 : 0xfef08a },
+        // Iconic dorsal spikes / energy fins
+        { x: 0, y: 1.38, z: -1.04, w: 0.44, h: 0.78, d: 0.74, color: isMecha ? 0x38bdf8 : 0xfef08a },
+        { x: 0, y: 0.48, z: -1.28, w: 0.58, h: 1.12, d: 1.08, color: isMecha ? 0xef4444 : 0xf97316 },
+        { x: 0, y: -0.5, z: -1.25, w: 0.54, h: 0.98, d: 0.98, color: isMecha ? 0x38bdf8 : 0xfef08a },
+        // Side back spikes
+        { x: -0.62, y: 0.45, z: -1.08, w: 0.28, h: 0.62, d: 0.55, color: isMecha ? 0x94a3b8 : 0xfb923c },
+        { x: 0.62, y: 0.45, z: -1.08, w: 0.28, h: 0.62, d: 0.55, color: isMecha ? 0x94a3b8 : 0xfb923c },
+      ];
+      if (isMecha) {
+        // Glowing chest reactor + shoulder missile pods + back thrusters
+        torsoBoxes.push(
+          { x: 0, y: 0.45, z: 1.16, w: 0.92, h: 0.76, d: 0.28, color: 0x1e293b },
+          { x: 0, y: 0.45, z: 1.24, w: 0.58, h: 0.46, d: 0.22, color: 0x38bdf8 },
+          { x: -1.32, y: 1.35, z: -0.05, w: 0.72, h: 0.78, d: 1.05, color: 0x475569 },
+          { x: 1.32, y: 1.35, z: -0.05, w: 0.72, h: 0.78, d: 1.05, color: 0x475569 },
+          { x: -1.32, y: 1.35, z: 0.5, w: 0.46, h: 0.46, d: 0.16, color: 0xef4444 },
+          { x: 1.32, y: 1.35, z: 0.5, w: 0.46, h: 0.46, d: 0.16, color: 0xef4444 },
+          { x: -0.7, y: 0.85, z: -1.18, w: 0.52, h: 0.86, d: 0.52, color: 0x334155 },
+          { x: 0.7, y: 0.85, z: -1.18, w: 0.52, h: 0.86, d: 0.52, color: 0x334155 }
+        );
+      } else {
+        // Belly scale stripes + shoulder armor spikes
+        torsoBoxes.push(
+          { x: 0, y: -0.72, z: 1.02, w: 1.32, h: 0.18, d: 0.28, color: 0xd97706 },
+          { x: 0, y: -0.18, z: 1.02, w: 1.32, h: 0.18, d: 0.28, color: 0xd97706 },
+          { x: 0, y: 0.36, z: 1.02, w: 1.32, h: 0.18, d: 0.28, color: 0xd97706 },
+          { x: -1.18, y: 1.35, z: 0.1, w: 0.45, h: 0.55, d: 0.45, color: 0xfef08a },
+          { x: 1.18, y: 1.35, z: 0.1, w: 0.45, h: 0.55, d: 0.45, color: 0xfef08a }
+        );
+      }
+      torso.add(createEnemyPart(torsoBoxes, bodyMat));
       group.add(torso);
 
       // Head + Snapping Jaw (matches Zilla's ~4.8 height!)
       head = new THREE.Group();
       head.position.set(0, 1.88, 0.25);
       const headBoxes = [
-        { x: 0, y: 0.65, z: 0.1, w: 1.78, h: 1.28, d: 1.68, color: 0xffffff },
-        { x: 0, y: 0.5, z: 1.15, w: 1.38, h: 0.8, d: 1.08, color: 0xffffff },
+        { x: 0, y: 0.65, z: 0.1, w: 1.82, h: 1.3, d: 1.7, color: 0xffffff },
+        { x: 0, y: 0.5, z: 1.18, w: 1.42, h: 0.82, d: 1.12, color: 0xffffff },
       ];
       if (isMecha) {
-        headBoxes.push({ x: 0, y: 0.88, z: 0.98, w: 1.55, h: 0.36, d: 0.25, color: 0xef4444 }); // glowing cyber visor
-        headBoxes.push({ x: 0, y: 1.45, z: -0.1, w: 0.32, h: 0.75, d: 0.32, color: 0xfef08a }); // crest antenna
+        headBoxes.push(
+          { x: 0, y: 0.88, z: 1.02, w: 1.62, h: 0.4, d: 0.28, color: 0xef4444 }, // glowing cyber visor
+          { x: 0, y: 1.48, z: -0.08, w: 0.34, h: 0.82, d: 0.34, color: 0xfef08a }, // crest fin
+          { x: -0.96, y: 0.95, z: 0.1, w: 0.22, h: 0.65, d: 0.26, color: 0x38bdf8 }, // ear fin L
+          { x: 0.96, y: 0.95, z: 0.1, w: 0.22, h: 0.65, d: 0.26, color: 0x38bdf8 }, // ear fin R
+          { x: 0, y: 0.55, z: 1.76, w: 0.88, h: 0.24, d: 0.16, color: 0x334155 } // snout grill
+        );
       } else {
-        headBoxes.push({ x: -0.55, y: 1.48, z: 0.25, w: 0.35, h: 0.85, d: 0.35, color: 0xfef08a }); // big horn L
-        headBoxes.push({ x: 0.55, y: 1.48, z: 0.25, w: 0.35, h: 0.85, d: 0.35, color: 0xfef08a }); // big horn R
-        headBoxes.push({ x: -0.78, y: 0.85, z: 0.78, w: 0.28, h: 0.42, d: 0.42, color: 0xfef08a }); // fierce eye L
-        headBoxes.push({ x: 0.78, y: 0.85, z: 0.78, w: 0.28, h: 0.42, d: 0.42, color: 0xfef08a }); // fierce eye R
+        headBoxes.push(
+          { x: -0.58, y: 1.52, z: 0.22, w: 0.36, h: 0.95, d: 0.36, color: 0xfef08a }, // big horn L
+          { x: 0.58, y: 1.52, z: 0.22, w: 0.36, h: 0.95, d: 0.36, color: 0xfef08a }, // big horn R
+          { x: 0, y: 1.36, z: -0.32, w: 0.34, h: 0.56, d: 0.52, color: 0xf97316 }, // head crest
+          { x: -0.78, y: 0.86, z: 0.8, w: 0.3, h: 0.44, d: 0.44, color: 0xfef08a }, // fierce eye L
+          { x: 0.78, y: 0.86, z: 0.8, w: 0.3, h: 0.44, d: 0.44, color: 0xfef08a }, // fierce eye R
+          { x: -0.34, y: 0.74, z: 1.7, w: 0.18, h: 0.18, d: 0.16, color: 0x1e293b }, // nostril L
+          { x: 0.34, y: 0.74, z: 1.7, w: 0.18, h: 0.18, d: 0.16, color: 0x1e293b } // nostril R
+        );
       }
       for (const side of [-1, 1]) {
-        headBoxes.push({ x: side * 0.49, y: 0.02, z: 1.59, w: 0.21, h: 0.3, d: 0.22, color: 0xfff4ce });
+        headBoxes.push({ x: side * 0.5, y: 0.02, z: 1.62, w: 0.22, h: 0.34, d: 0.22, color: 0xfff4ce });
+        headBoxes.push({ x: side * 0.22, y: 0.05, z: 1.66, w: 0.16, h: 0.24, d: 0.18, color: 0xfff4ce });
         if (!isMecha) {
           headBoxes.push(
-            { x: side * 0.89, y: 0.96, z: 0.81, w: 0.18, h: 0.14, d: 0.56, color: 0x243047 },
-            { x: side * 0.93, y: 0.83, z: 0.89, w: 0.1, h: 0.23, d: 0.13, color: 0x111827 }
+            { x: side * 0.9, y: 1.02, z: 0.82, w: 0.22, h: 0.18, d: 0.58, color: 0x243047 },
+            { x: side * 0.94, y: 0.84, z: 0.9, w: 0.12, h: 0.25, d: 0.15, color: 0x111827 }
           );
         }
       }
@@ -1415,20 +1504,24 @@
       jaw.position.set(0, 0.12, 0.45);
       jaw.add(
         createEnemyPart([
-          { x: 0, y: -0.18, z: 0.55, w: 1.28, h: 0.38, d: 1.18, color: 0xffffff },
-          { x: 0, y: -0.02, z: 0.55, w: 0.95, h: 0.14, d: 0.9, color: 0xef4444 },
+          { x: 0, y: -0.18, z: 0.58, w: 1.32, h: 0.4, d: 1.22, color: 0xffffff },
+          { x: 0, y: -0.02, z: 0.58, w: 0.98, h: 0.16, d: 0.92, color: 0xef4444 },
+          { x: -0.44, y: 0.06, z: 1.02, w: 0.18, h: 0.22, d: 0.18, color: 0xfff4ce },
+          { x: 0.44, y: 0.06, z: 1.02, w: 0.18, h: 0.22, d: 0.18, color: 0xfff4ce },
         ], bodyMat)
       );
       head.add(jaw);
 
-      // Articulated Arms
+      // Articulated Arms with Claws
       const makeArm = (side) => {
         const p = new THREE.Group();
-        p.position.set(side * 1.4, 0.72, 0.35);
+        p.position.set(side * 1.42, 0.72, 0.35);
         p.add(
           createEnemyPart([
-            { x: side * 0.15, y: -0.35, z: 0.25, w: 0.76, h: 1.0, d: 0.78, color: 0xffffff },
-            { x: side * 0.2, y: -0.68, z: 0.98, w: 0.92, h: 0.86, d: 1.0, color: isMecha ? 0x94a3b8 : 0xd1d5db },
+            { x: side * 0.15, y: -0.35, z: 0.25, w: 0.78, h: 1.04, d: 0.8, color: 0xffffff },
+            { x: side * 0.2, y: -0.68, z: 1.0, w: 0.94, h: 0.88, d: 1.04, color: isMecha ? 0x64748b : 0xd1d5db },
+            { x: side * 0.02, y: -0.78, z: 1.62, w: 0.24, h: 0.28, d: 0.38, color: isMecha ? 0x38bdf8 : 0xfef9c3 },
+            { x: side * 0.38, y: -0.78, z: 1.62, w: 0.24, h: 0.28, d: 0.38, color: isMecha ? 0x38bdf8 : 0xfef9c3 },
           ], bodyMat)
         );
         return p;
@@ -1437,14 +1530,17 @@
       rightArm = makeArm(1);
       torso.add(leftArm, rightArm);
 
-      // Articulated Stompy Legs
+      // Articulated Stompy Legs with Toe Claws
       const makeLeg = (side) => {
         const p = new THREE.Group();
-        p.position.set(side * 0.84, 1.5, 0);
+        p.position.set(side * 0.85, 1.5, 0);
         p.add(
           createEnemyPart([
-            { x: 0, y: -0.35, z: 0, w: 0.98, h: 1.2, d: 1.18, color: 0xffffff },
-            { x: 0, y: -1.18, z: 0.25, w: 1.08, h: 0.64, d: 1.55, color: 0x334155 },
+            { x: 0, y: -0.35, z: 0, w: 1.0, h: 1.24, d: 1.2, color: 0xffffff },
+            { x: 0, y: -1.18, z: 0.25, w: 1.1, h: 0.64, d: 1.58, color: 0x334155 },
+            { x: -0.32, y: -1.32, z: 1.12, w: 0.24, h: 0.28, d: 0.36, color: 0xfef9c3 },
+            { x: 0, y: -1.32, z: 1.16, w: 0.24, h: 0.28, d: 0.38, color: 0xfef9c3 },
+            { x: 0.32, y: -1.32, z: 1.12, w: 0.24, h: 0.28, d: 0.36, color: 0xfef9c3 },
           ], bodyMat)
         );
         return p;
@@ -1453,38 +1549,67 @@
       rightLeg = makeLeg(1);
       group.add(leftLeg, rightLeg);
 
-      // Wagging Tail
+      // 2-Segment Whippy Tail
       tail = new THREE.Group();
       tail.position.set(0, -0.85, -1.0);
       tail.add(
         createEnemyPart([
-          { x: 0, y: 0, z: -0.85, w: 1.35, h: 1.15, d: 1.7, color: 0xffffff },
-          { x: 0, y: -0.1, z: -2.15, w: 0.88, h: 0.8, d: 1.4, color: 0xd1d5db },
+          { x: 0, y: 0, z: -0.82, w: 1.38, h: 1.18, d: 1.65, color: 0xffffff },
+          { x: 0, y: 0.72, z: -0.82, w: 0.36, h: 0.56, d: 0.56, color: isMecha ? 0x38bdf8 : 0xf97316 },
         ], bodyMat)
       );
       torso.add(tail);
+
+      tail2 = new THREE.Group();
+      tail2.position.set(0, -0.08, -1.55);
+      tail2.add(
+        createEnemyPart([
+          { x: 0, y: 0, z: -0.78, w: 0.88, h: 0.78, d: 1.58, color: isMecha ? 0x94a3b8 : 0xd1d5db },
+          { x: 0, y: 0.5, z: -0.88, w: 0.28, h: 0.48, d: 0.48, color: isMecha ? 0xef4444 : 0xfef08a },
+        ], bodyMat)
+      );
+      tail.add(tail2);
     } else if (spec.id === "crab") {
-      // GIANT Zilla-sized Mega-Crab!
+      // GIANT Zilla-sized Mega-Crab with armored ridged shell, wobbling eyestalks & snapping pincers!
       torso.position.set(0, 2.35, 0);
       torso.add(
         createEnemyPart([
-          { x: 0, y: 0.25, z: 0, w: 3.6, h: 2.0, d: 2.8, color: 0xffffff },
-          { x: -0.95, y: 1.5, z: 0.95, w: 0.55, h: 0.75, d: 0.55, color: 0xfef08a }, // eye stalk L
-          { x: 0.95, y: 1.5, z: 0.95, w: 0.55, h: 0.75, d: 0.55, color: 0xfef08a }, // eye stalk R
-          { x: 0, y: 0.1, z: 1.45, w: 1.5, h: 0.65, d: 0.35, color: 0x1e293b }, // mouth grille
+          { x: 0, y: 0.22, z: 0, w: 3.75, h: 1.95, d: 2.85, color: 0xffffff },
+          { x: 0, y: 1.18, z: -0.15, w: 3.05, h: 0.62, d: 2.25, color: 0xffffff }, // shell dome
+          { x: -1.1, y: 1.56, z: -0.3, w: 0.42, h: 0.48, d: 0.42, color: 0xfed7aa }, // shell spike L
+          { x: 0, y: 1.64, z: -0.4, w: 0.48, h: 0.56, d: 0.48, color: 0xfed7aa }, // shell spike C
+          { x: 1.1, y: 1.56, z: -0.3, w: 0.42, h: 0.48, d: 0.42, color: 0xfed7aa }, // shell spike R
+          { x: 0, y: 0.05, z: 1.48, w: 1.65, h: 0.68, d: 0.36, color: 0x1e293b }, // mouth grille
+          { x: -0.45, y: 0.05, z: 1.68, w: 0.24, h: 0.34, d: 0.16, color: 0xfef08a }, // mandible tooth L
+          { x: 0.45, y: 0.05, z: 1.68, w: 0.24, h: 0.34, d: 0.16, color: 0xfef08a }, // mandible tooth R
         ], bodyMat)
       );
       group.add(torso);
 
+      // Expressive bobbing eyestalks (rig.head)
+      head = new THREE.Group();
+      head.position.set(0, 1.15, 0.95);
+      head.add(
+        createEnemyPart([
+          { x: -0.95, y: 0.45, z: 0, w: 0.45, h: 0.82, d: 0.45, color: 0xffffff },
+          { x: 0.95, y: 0.45, z: 0, w: 0.45, h: 0.82, d: 0.45, color: 0xffffff },
+          { x: -0.95, y: 0.72, z: 0.24, w: 0.54, h: 0.54, d: 0.32, color: 0xfef08a },
+          { x: 0.95, y: 0.72, z: 0.24, w: 0.54, h: 0.54, d: 0.32, color: 0xfef08a },
+          { x: -0.95, y: 0.72, z: 0.42, w: 0.24, h: 0.28, d: 0.12, color: 0x111827 },
+          { x: 0.95, y: 0.72, z: 0.42, w: 0.24, h: 0.28, d: 0.12, color: 0x111827 },
+        ], bodyMat)
+      );
+      torso.add(head);
+
       const makeClaw = (side) => {
         const p = new THREE.Group();
-        p.position.set(side * 2.1, 0.1, 0.8);
+        p.position.set(side * 2.15, 0.1, 0.85);
         p.add(
           createEnemyPart([
-            { x: side * 0.2, y: 0, z: 0.65, w: 0.85, h: 0.85, d: 1.2, color: 0xd1d5db },
-            { x: side * 0.25, y: 0.2, z: 1.65, w: 1.45, h: 1.28, d: 1.22, color: 0xffffff },
-            { x: side * 0.68, y: 0.25, z: 2.54, w: 0.51, h: 0.76, d: 1.04, color: 0xfed7aa },
-            { x: side * -0.14, y: 0.12, z: 2.4, w: 0.49, h: 0.59, d: 0.85, color: 0xfed7aa },
+            { x: side * 0.2, y: 0, z: 0.65, w: 0.88, h: 0.88, d: 1.25, color: 0xd1d5db },
+            { x: side * 0.28, y: 0.22, z: 1.7, w: 1.52, h: 1.32, d: 1.28, color: 0xffffff },
+            { x: side * 0.72, y: 0.28, z: 2.65, w: 0.54, h: 0.8, d: 1.15, color: 0xfed7aa },
+            { x: side * -0.15, y: 0.1, z: 2.5, w: 0.52, h: 0.62, d: 0.95, color: 0xfed7aa },
           ], bodyMat)
         );
         return p;
@@ -1493,27 +1618,42 @@
       rightArm = makeClaw(1);
       torso.add(leftArm, rightArm);
 
-      addCreatureLegs(3, 1.48, 1.64, extraLegs, group, bodyMat);
+      addCreatureLegs(3, 1.52, 1.64, extraLegs, group, bodyMat);
     } else {
-      // GIANT Zilla-sized Mega-Spider!
-      torso.position.set(0, 2.3, 0);
+      // GIANT Zilla-sized Mega-Spider with venomous glowing abdomen, 8 eyes & snapping fangs!
+      torso.position.set(0, 2.35, 0);
       torso.add(
         createEnemyPart([
-          { x: 0, y: 0.35, z: -0.75, w: 2.8, h: 2.1, d: 2.9, color: 0xffffff }, // giant abdomen
-          { x: 0, y: 0.1, z: 1.25, w: 2.0, h: 1.45, d: 1.65, color: 0xd1d5db }, // head
-          { x: -0.55, y: 0.4, z: 2.1, w: 0.42, h: 0.42, d: 0.25, color: 0xef4444 },
-          { x: 0.55, y: 0.4, z: 2.1, w: 0.42, h: 0.42, d: 0.25, color: 0xef4444 },
-          { x: 0, y: 0.65, z: 2.1, w: 0.35, h: 0.35, d: 0.25, color: 0xfef08a },
+          { x: 0, y: 0.45, z: -0.95, w: 2.95, h: 2.25, d: 3.1, color: 0xffffff }, // giant abdomen
+          { x: 0, y: 1.48, z: -0.95, w: 1.75, h: 0.45, d: 2.1, color: 0x4ade80 }, // venomous stripe
+          { x: 0, y: 0.45, z: -2.55, w: 1.15, h: 0.85, d: 0.45, color: 0x1e293b }, // spinneret
+          { x: 0, y: 0.12, z: 1.25, w: 2.1, h: 1.5, d: 1.7, color: 0xd1d5db }, // cephalothorax
         ], bodyMat)
       );
       group.add(torso);
 
+      // Menacing 8-eyed spider face (rig.head)
+      head = new THREE.Group();
+      head.position.set(0, 0.25, 2.05);
+      head.add(
+        createEnemyPart([
+          { x: -0.58, y: 0.28, z: 0.12, w: 0.44, h: 0.44, d: 0.24, color: 0xef4444 },
+          { x: 0.58, y: 0.28, z: 0.12, w: 0.44, h: 0.44, d: 0.24, color: 0xef4444 },
+          { x: -0.18, y: 0.42, z: 0.14, w: 0.34, h: 0.34, d: 0.22, color: 0xfef08a },
+          { x: 0.18, y: 0.42, z: 0.14, w: 0.34, h: 0.34, d: 0.22, color: 0xfef08a },
+          { x: -0.92, y: 0.08, z: 0.02, w: 0.28, h: 0.28, d: 0.22, color: 0xef4444 },
+          { x: 0.92, y: 0.08, z: 0.02, w: 0.28, h: 0.28, d: 0.22, color: 0xef4444 },
+        ], bodyMat)
+      );
+      torso.add(head);
+
       const makeFang = (side) => {
         const p = new THREE.Group();
-        p.position.set(side * 0.85, -0.35, 1.85);
+        p.position.set(side * 0.85, -0.32, 1.9);
         p.add(
           createEnemyPart([
-            { x: 0, y: -0.35, z: 0.55, w: 0.62, h: 1.05, d: 0.85, color: 0x1e293b },
+            { x: 0, y: -0.25, z: 0.55, w: 0.64, h: 0.85, d: 0.88, color: 0x1e293b },
+            { x: -side * 0.12, y: -0.78, z: 0.82, w: 0.32, h: 0.55, d: 0.38, color: 0x4ade80 }, // venom tip
           ], bodyMat)
         );
         return p;
@@ -1522,8 +1662,7 @@
       rightArm = makeFang(1);
       torso.add(leftArm, rightArm);
 
-      addCreatureLegs(4, 1.25, 1.86, extraLegs, group, bodyMat);
-
+      addCreatureLegs(4, 1.28, 1.88, extraLegs, group, bodyMat);
     }
 
     return {
@@ -1532,7 +1671,7 @@
       bodyMesh: torso,
       rotor: null,
       spec,
-      rig: { torso, head, jaw, leftArm, rightArm, leftLeg, rightLeg, tail, extraLegs },
+      rig: { torso, head, jaw, leftArm, rightArm, leftLeg, rightLeg, tail, tail2, extraLegs },
     };
   }
 
@@ -1554,57 +1693,249 @@
     }
   }
 
-  VoxelToon.createEnemyMesh = function (typeIdx, tintHex) {
-    VoxelToon.init();
-    const spec = ENEMY_SPECS[typeIdx % ENEMY_SPECS.length];
-    if (spec.isCreature) {
-      return createArticulatedEnemyCreature(spec, tintHex);
-    }
-    let cached = enemyGeoCache.get(spec.id);
-    if (!cached) {
-      const geom = VoxelToon.buildVoxelGeometry(spec.boxes);
-      const outBoxes = spec.boxes.map((b) => ({
-        x: b.x,
-        y: b.y,
-        z: b.z,
-        w: b.w + 0.13,
-        h: b.h + 0.13,
-        d: b.d + 0.13,
-        color: 0x22182d,
-      }));
-      const outGeom = VoxelToon.buildVoxelGeometry(outBoxes);
-      cached = { geom, outGeom };
-      enemyGeoCache.set(spec.id, cached);
-    }
-
+  function createArticulatedEnemyVehicle(spec, tintHex) {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshToonMaterial({
       color: tintHex,
       vertexColors: true,
       gradientMap: shared.gradientMap,
     });
-    const bodyMesh = new THREE.Mesh(cached.geom, bodyMat);
-    bodyMesh.castShadow = !IS_MOBILE;
-    bodyMesh.receiveShadow = true;
-    group.add(bodyMesh);
 
-    const outMesh = new THREE.Mesh(cached.outGeom, shared.enemyOutlineMat);
-    group.add(outMesh);
-
-    let rotor = null;
-    if (spec.hasRotor) {
-      if (!sharedRotorGeom) {
-        sharedRotorGeom = VoxelToon.buildVoxelGeometry([
-          { x: 0, y: 0, z: 0, w: 3.4, h: 0.1, d: 0.3, color: 0x1f2937 },
-          { x: 0, y: 0, z: 0, w: 0.3, h: 0.1, d: 3.4, color: 0x1f2937 },
-        ]);
-      }
-      rotor = new THREE.Mesh(sharedRotorGeom, shared.toonVertexMat);
-      rotor.position.y = spec.id === "chopper" ? 0.9 : 0.55;
-      group.add(rotor);
+    if (!sharedRotorGeom) {
+      sharedRotorGeom = VoxelToon.buildVoxelGeometry([
+        { x: 0, y: 0, z: 0, w: 3.9, h: 0.12, d: 0.34, color: 0x1f2937 },
+        { x: 0, y: 0, z: 0, w: 0.34, h: 0.12, d: 3.9, color: 0x1f2937 },
+        { x: 0, y: 0.08, z: 0, w: 0.52, h: 0.24, d: 0.52, color: 0xfef08a },
+      ]);
+      sharedMiniRotorGeom = VoxelToon.buildVoxelGeometry([
+        { x: 0, y: 0, z: 0, w: 1.25, h: 0.08, d: 0.18, color: 0x1f2937 },
+        { x: 0, y: 0, z: 0, w: 0.18, h: 0.08, d: 1.25, color: 0x1f2937 },
+      ]);
+      sharedTailRotorGeom = VoxelToon.buildVoxelGeometry([
+        { x: 0, y: 0, z: 0, w: 0.12, h: 1.15, d: 0.22, color: 0x1f2937 },
+        { x: 0, y: 0, z: 0, w: 0.12, h: 0.22, d: 1.15, color: 0x1f2937 },
+      ]);
+      sharedFlameGeom = new THREE.BoxGeometry(0.46, 0.46, 0.95);
+      sharedGlowMatFlame = new THREE.MeshBasicMaterial({ color: 0xf97316, toneMapped: false });
+      sharedGlowMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8, toneMapped: false });
     }
 
-    return { group, bodyMat, bodyMesh, rotor, spec };
+    const bodyPivot = new THREE.Group();
+    group.add(bodyPivot);
+    let rotor = null;
+    let tailRotor = null;
+    let turret = null;
+    let barrel = null;
+    let spinRing = null;
+    let coreGlow = null;
+    const subRotors = [];
+    const flames = [];
+
+    if (spec.id === "chopper") {
+      // Armored Gunship Chopper with stub wings, twin rocket pods, chin gun, tail rotor & main rotor!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0.05, z: 0.25, w: 1.9, h: 1.38, d: 2.75, color: 0xffffff },
+        { x: 0, y: 0.28, z: 1.38, w: 1.52, h: 0.88, d: 0.96, color: 0x38bdf8 }, // cockpit glass
+        { x: -0.45, y: 0.5, z: 1.82, w: 0.32, h: 0.26, d: 0.12, color: 0xe0f2fe }, // canopy shine
+        { x: 0, y: -0.42, z: 1.68, w: 0.36, h: 0.32, d: 0.85, color: 0x334155 }, // chin cannon
+        { x: 0, y: 0.15, z: -2.0, w: 0.56, h: 0.58, d: 2.35, color: 0xd1d5db }, // tail boom
+        { x: 0, y: 0.65, z: -3.05, w: 0.28, h: 1.18, d: 0.62, color: 0xffffff }, // tail fin
+        // Side stub wings + rocket pods
+        { x: -1.38, y: -0.08, z: 0.18, w: 1.05, h: 0.26, d: 0.92, color: 0x475569 },
+        { x: 1.38, y: -0.08, z: 0.18, w: 1.05, h: 0.26, d: 0.92, color: 0x475569 },
+        { x: -1.55, y: -0.35, z: 0.35, w: 0.56, h: 0.56, d: 1.15, color: 0x334155 },
+        { x: 1.55, y: -0.35, z: 0.35, w: 0.56, h: 0.56, d: 1.15, color: 0x334155 },
+        { x: -1.55, y: -0.35, z: 0.96, w: 0.38, h: 0.38, d: 0.22, color: 0xef4444 },
+        { x: 1.55, y: -0.35, z: 0.96, w: 0.38, h: 0.38, d: 0.22, color: 0xef4444 },
+        // Skids + struts
+        { x: -0.82, y: -0.88, z: 0.2, w: 0.24, h: 0.24, d: 2.55, color: 0x334155 },
+        { x: 0.82, y: -0.88, z: 0.2, w: 0.24, h: 0.24, d: 2.55, color: 0x334155 },
+        { x: 0, y: 0.86, z: 0.15, w: 0.65, h: 0.36, d: 0.65, color: 0x334155 }, // rotor mast
+      ], bodyMat));
+      rotor = new THREE.Mesh(sharedRotorGeom, shared.toonVertexMat);
+      rotor.position.set(0, 1.12, 0.15);
+      bodyPivot.add(rotor);
+
+      tailRotor = new THREE.Mesh(sharedTailRotorGeom, shared.toonVertexMat);
+      tailRotor.position.set(0.24, 0.72, -3.05);
+      bodyPivot.add(tailRotor);
+    } else if (spec.id === "drone") {
+      // Sleek Quad-Rotor Tactical Drone with cyclops optic, twin blasters & 4 spinning rotors!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0, z: 0, w: 1.65, h: 0.82, d: 1.65, color: 0xffffff },
+        { x: 0, y: 0.48, z: -0.1, w: 1.05, h: 0.32, d: 1.05, color: 0x334155 }, // top dome
+        { x: 0, y: 0.88, z: -0.35, w: 0.14, h: 0.62, d: 0.14, color: 0x94a3b8 }, // antenna
+        { x: 0, y: 1.22, z: -0.35, w: 0.24, h: 0.24, d: 0.24, color: 0xef4444 }, // beacon
+        { x: 0, y: 0.02, z: 0.88, w: 0.92, h: 0.56, d: 0.26, color: 0x1e293b }, // visor frame
+        { x: 0, y: 0.02, z: 0.98, w: 0.58, h: 0.36, d: 0.18, color: 0xef4444 }, // glowing optic
+        // 4 diagonal arms
+        { x: -1.05, y: 0.12, z: 1.05, w: 0.78, h: 0.26, d: 0.78, color: 0x334155 },
+        { x: 1.05, y: 0.12, z: 1.05, w: 0.78, h: 0.26, d: 0.78, color: 0x334155 },
+        { x: -1.05, y: 0.12, z: -1.05, w: 0.78, h: 0.26, d: 0.78, color: 0x334155 },
+        { x: 1.05, y: 0.12, z: -1.05, w: 0.78, h: 0.26, d: 0.78, color: 0x334155 },
+        // Under-slung twin blasters
+        { x: -0.58, y: -0.52, z: 0.42, w: 0.28, h: 0.28, d: 0.95, color: 0x475569 },
+        { x: 0.58, y: -0.52, z: 0.42, w: 0.28, h: 0.28, d: 0.95, color: 0x475569 },
+      ], bodyMat));
+      for (const [rx, rz] of [[-1.05, 1.05], [1.05, 1.05], [-1.05, -1.05], [1.05, -1.05]]) {
+        const sr = new THREE.Mesh(sharedMiniRotorGeom, shared.toonVertexMat);
+        sr.position.set(rx, 0.32, rz);
+        bodyPivot.add(sr);
+        subRotors.push(sr);
+      }
+    } else if (spec.id === "tank") {
+      // Chunky Battle Tank with detailed treads, headlights, independently rotating TURRET & recoiling BARREL!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0.68, z: 0, w: 2.48, h: 0.88, d: 3.15, color: 0xffffff }, // main hull
+        { x: 0, y: 0.75, z: 1.52, w: 2.1, h: 0.56, d: 0.45, color: 0xd1d5db }, // front armor
+        { x: -0.78, y: 0.98, z: 1.62, w: 0.34, h: 0.24, d: 0.2, color: 0xfef08a }, // headlight L
+        { x: 0.78, y: 0.98, z: 1.62, w: 0.34, h: 0.24, d: 0.2, color: 0xfef08a }, // headlight R
+        { x: -0.65, y: 0.95, z: -1.55, w: 0.42, h: 0.42, d: 0.45, color: 0x334155 }, // exhaust L
+        { x: 0.65, y: 0.95, z: -1.55, w: 0.42, h: 0.42, d: 0.45, color: 0x334155 }, // exhaust R
+        // Heavy treads + wheel hubs
+        { x: -1.32, y: 0.44, z: 0, w: 0.52, h: 0.86, d: 3.25, color: 0x1f2937 },
+        { x: 1.32, y: 0.44, z: 0, w: 0.52, h: 0.86, d: 3.25, color: 0x1f2937 },
+        { x: -1.58, y: 0.38, z: 0.95, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+        { x: -1.58, y: 0.38, z: 0, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+        { x: -1.58, y: 0.38, z: -0.95, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+        { x: 1.58, y: 0.38, z: 0.95, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+        { x: 1.58, y: 0.38, z: 0, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+        { x: 1.58, y: 0.38, z: -0.95, w: 0.14, h: 0.42, d: 0.42, color: 0x64748b },
+      ], bodyMat));
+
+      turret = new THREE.Group();
+      turret.position.set(0, 1.38, -0.05);
+      turret.add(createEnemyPart([
+        { x: 0, y: 0.08, z: 0, w: 1.72, h: 0.82, d: 1.85, color: 0xe5e7eb },
+        { x: 0.38, y: 0.56, z: -0.22, w: 0.68, h: 0.24, d: 0.68, color: 0x475569 }, // hatch
+        { x: -0.62, y: 0.78, z: -0.65, w: 0.12, h: 0.95, d: 0.12, color: 0x334155 }, // whip antenna
+        { x: 0, y: 0.12, z: 0.98, w: 0.85, h: 0.56, d: 0.38, color: 0x64748b }, // mantlet
+      ], bodyMat));
+      bodyPivot.add(turret);
+
+      barrel = new THREE.Group();
+      barrel.position.set(0, 0.14, 1.08);
+      barrel.add(createEnemyPart([
+        { x: 0, y: 0, z: 0.85, w: 0.38, h: 0.38, d: 1.75, color: 0x334155 },
+        { x: 0, y: 0, z: 1.78, w: 0.54, h: 0.54, d: 0.34, color: 0xef4444 }, // muzzle tip
+      ], bodyMat, !IS_MOBILE));
+      turret.add(barrel);
+    } else if (spec.id === "jet") {
+      // Swept-Wing Strike Jet with twin tail fins, wing missiles & flickering twin afterburners!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0, z: 0.2, w: 1.08, h: 0.82, d: 3.65, color: 0xffffff }, // fuselage
+        { x: 0, y: -0.04, z: 2.35, w: 0.62, h: 0.52, d: 0.85, color: 0xef4444 }, // nose cone
+        { x: 0, y: 0.48, z: 0.85, w: 0.74, h: 0.5, d: 1.25, color: 0x38bdf8 }, // cockpit
+        { x: 0, y: -0.06, z: -0.25, w: 4.15, h: 0.24, d: 1.48, color: 0xffffff }, // swept delta wings
+        { x: 0, y: -0.06, z: -0.78, w: 2.85, h: 0.22, d: 0.95, color: 0xd1d5db }, // trailing wing
+        // Twin angled tail fins
+        { x: -0.62, y: 0.58, z: -1.35, w: 0.24, h: 1.05, d: 0.88, color: 0xd1d5db },
+        { x: 0.62, y: 0.58, z: -1.35, w: 0.24, h: 1.05, d: 0.88, color: 0xd1d5db },
+        // Wingtip missiles
+        { x: -2.02, y: -0.22, z: -0.1, w: 0.26, h: 0.26, d: 1.25, color: 0xef4444 },
+        { x: 2.02, y: -0.22, z: -0.1, w: 0.26, h: 0.26, d: 1.25, color: 0xef4444 },
+        // Twin engine nozzles
+        { x: -0.36, y: -0.02, z: -1.78, w: 0.44, h: 0.44, d: 0.42, color: 0x334155 },
+        { x: 0.36, y: -0.02, z: -1.78, w: 0.44, h: 0.44, d: 0.42, color: 0x334155 },
+      ], bodyMat));
+      for (const fx of [-0.36, 0.36]) {
+        const fl = new THREE.Mesh(sharedFlameGeom, sharedGlowMatFlame);
+        fl.position.set(fx, -0.02, -2.35);
+        bodyPivot.add(fl);
+        flames.push(fl);
+      }
+    } else if (spec.id === "laser-truck") {
+      // Tactical Laser Van with lightbar, heavy wheels & rotating/aiming rooftop LASER DISH!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0.88, z: 0, w: 2.12, h: 1.22, d: 3.45, color: 0xffffff }, // van body
+        { x: 0, y: 1.28, z: 1.18, w: 1.82, h: 0.68, d: 0.94, color: 0x38bdf8 }, // windshield
+        { x: 0, y: 0.48, z: 1.78, w: 2.18, h: 0.38, d: 0.28, color: 0x334155 }, // armored bumper
+        { x: -0.68, y: 0.82, z: 1.76, w: 0.34, h: 0.24, d: 0.14, color: 0xfef08a }, // headlights
+        { x: 0.68, y: 0.82, z: 1.76, w: 0.34, h: 0.24, d: 0.14, color: 0xfef08a },
+        // Siren lightbar
+        { x: -0.42, y: 1.64, z: 1.05, w: 0.65, h: 0.26, d: 0.34, color: 0xef4444 },
+        { x: 0.42, y: 1.64, z: 1.05, w: 0.65, h: 0.26, d: 0.34, color: 0x38bdf8 },
+        // 4 chunky wheels
+        { x: -1.12, y: 0.38, z: 1.08, w: 0.38, h: 0.74, d: 0.74, color: 0x1f2937 },
+        { x: 1.12, y: 0.38, z: 1.08, w: 0.38, h: 0.74, d: 0.74, color: 0x1f2937 },
+        { x: -1.12, y: 0.38, z: -1.08, w: 0.38, h: 0.74, d: 0.74, color: 0x1f2937 },
+        { x: 1.12, y: 0.38, z: -1.08, w: 0.38, h: 0.74, d: 0.74, color: 0x1f2937 },
+      ], bodyMat));
+
+      turret = new THREE.Group();
+      turret.position.set(0, 1.56, -0.58);
+      turret.add(createEnemyPart([
+        { x: 0, y: 0.16, z: 0, w: 0.88, h: 0.42, d: 0.88, color: 0x334155 }, // pedestal
+      ], bodyMat, !IS_MOBILE));
+      bodyPivot.add(turret);
+
+      barrel = new THREE.Group();
+      barrel.position.set(0, 0.58, 0);
+      barrel.add(createEnemyPart([
+        { x: 0, y: 0, z: -0.1, w: 1.52, h: 1.18, d: 0.38, color: 0xfef08a }, // giant laser dish
+        { x: 0, y: 0, z: 0.35, w: 0.42, h: 0.42, d: 0.85, color: 0xef4444 }, // glowing emitter
+      ], bodyMat));
+      turret.add(barrel);
+    } else {
+      // ALIEN UFO with glass dome, little alien pilot inside, spinning rim lights & pulsing beam core!
+      bodyPivot.add(createEnemyPart([
+        { x: 0, y: 0, z: 0, w: 3.35, h: 0.62, d: 3.35, color: 0xffffff }, // main saucer
+        { x: 0, y: 0.36, z: 0, w: 2.45, h: 0.35, d: 2.45, color: 0xd1d5db }, // upper deck
+        { x: 0, y: 0.85, z: 0, w: 1.65, h: 0.92, d: 1.65, color: 0x7dd3fc }, // glass dome
+        { x: 0, y: 0.82, z: 0.1, w: 0.72, h: 0.68, d: 0.72, color: 0x4ade80 }, // alien pilot!
+        { x: 0, y: -0.38, z: 0, w: 1.85, h: 0.32, d: 1.85, color: 0x334155 }, // underside ring
+      ], bodyMat));
+
+      spinRing = new THREE.Group();
+      const orbBoxes = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        orbBoxes.push({
+          x: Math.cos(a) * 1.65,
+          y: 0.05,
+          z: Math.sin(a) * 1.65,
+          w: 0.36,
+          h: 0.36,
+          d: 0.36,
+          color: k % 2 === 0 ? 0xfef08a : 0x38bdf8,
+        });
+      }
+      spinRing.add(createEnemyPart(orbBoxes, shared.toonVertexMat, false));
+      bodyPivot.add(spinRing);
+
+      coreGlow = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.32, 1.15), sharedGlowMatCyan);
+      coreGlow.position.set(0, -0.56, 0);
+      bodyPivot.add(coreGlow);
+    }
+
+    return {
+      group,
+      bodyMat,
+      bodyMesh: bodyPivot,
+      rotor,
+      spec,
+      rig: {
+        isVehicle: true,
+        bodyPivot,
+        rotor,
+        tailRotor,
+        subRotors,
+        turret,
+        barrel,
+        flames,
+        spinRing,
+        coreGlow,
+      },
+    };
+  }
+
+  VoxelToon.createEnemyMesh = function (typeIdx, tintHex) {
+    VoxelToon.init();
+    const spec = ENEMY_SPECS[typeIdx % ENEMY_SPECS.length];
+    if (spec.isCreature) {
+      return createArticulatedEnemyCreature(spec, tintHex);
+    }
+    return createArticulatedEnemyVehicle(spec, tintHex);
   };
 
   /**

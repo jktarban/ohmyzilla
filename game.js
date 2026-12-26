@@ -1139,8 +1139,17 @@
     onTitanImpact(x, y, z, radius, color) {
       audio.playStackLand();
       spawnShockwave(x, y + 0.15, z, radius, color);
-      spawnDustPuffs(x, y + 0.3, z, IS_MOBILE ? 6 : 10, radius * 0.3, 2.6, 0xd6d3d1);
-      if (Math.hypot(player.x - x, player.z - z) < radius + 10) camShake = Math.max(camShake, 1.25);
+      spawnStarburst(x, y + 0.9, z, Math.min(8.5, radius * 0.65), 0xfef08a);
+      spawnDustPuffs(x, y + 0.3, z, IS_MOBILE ? 7 : 12, radius * 0.35, 2.8, 0xd6d3d1);
+      spawnDebrisBurst(x, y + 0.4, z, IS_MOBILE ? 10 : 18, [color, 0xfef08a, 0x64748b], radius * 0.28, 15, [0.4, 0.95]);
+      if (Math.hypot(player.x - x, player.z - z) < radius + 12) camShake = Math.max(camShake, 1.35);
+    },
+    onTitanStep(x, y, z, radius) {
+      spawnDustPuffs(x, y, z, IS_MOBILE ? 3 : 5, radius, 1.65, 0xd6d3d1);
+      if (Math.hypot(player.x - x, player.z - z) < 34) camShake = Math.max(camShake, 0.24);
+    },
+    onEnemyStepDust(x, y, z, scale) {
+      spawnDustPuffs(x, y, z, IS_MOBILE ? 2 : 4, scale, 1.15 * scale, 0xe2e8f0);
     },
     onLaunchHit(result) {
       handleEnemyHitResult(result, false);

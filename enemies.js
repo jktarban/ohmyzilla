@@ -102,6 +102,12 @@
             smashCooldown: 0,
             meleeCooldown: 0,
             hurtFlash: 0,
+            squash: 0,
+            recoil: 0,
+            bankAngle: 0,
+            pitchAngle: 0,
+            turretYaw: 0,
+            stepDustTimer: 0,
           });
         }
       }
@@ -242,7 +248,7 @@
     spawnWave(waveNum, px, pz) {
       const count = Math.min(6, 2 + Math.floor((waveNum + 1) / 2));
       if (waveNum % 10 === 0 && !this.titans.active) {
-        const titan = this.titans.spawn(Math.floor(waveNum / 10 - 1), px, pz);
+        const titan = this.titans.spawn(null, px, pz);
         return { wave: waveNum, headline: titan.name, count: 1, isBossWave: true, isTitan: true };
       }
       const isBossWave = waveNum % 5 === 0 && !this.titans.active;
@@ -306,6 +312,12 @@
         slot.playerStrike = false;
         slot.smashCooldown = 0;
         slot.meleeCooldown = 0;
+        slot.squash = 0;
+        slot.recoil = 0;
+        slot.bankAngle = 0;
+        slot.pitchAngle = 0;
+        slot.turretYaw = 0;
+        slot.stepDustTimer = 0;
         slot.arrived = false;
 
         slot.group.position.set(slot.x, slot.y, slot.z);
@@ -358,7 +370,8 @@
     damageEnemy(enemy, dmg = 1) {
       if (!enemy || !enemy.active) return null;
       enemy.hp -= enemy.recovery > 0 ? dmg * 2 : dmg;
-      enemy.hurtFlash = 0.14;
+      enemy.hurtFlash = 0.16;
+      enemy.squash = 1.0;
       if (enemy.hp <= 0) {
         enemy.active = false;
         enemy.group.visible = false;
@@ -541,18 +554,186 @@
       }
     }
 
-    updateBossCharge(enemy, dt, player, world, dx, dz, distance) {
+    animateCreatureRig(e, dt, time, i, isMoving, state = "normal") {
+      const rig = e.rig;
+      if (!rig || rig.isVehicle) return;
+      const spec = e.spec;
+      const wideStance = spec.id === "crab" || spec.id === "spider";
+
+      if (state === "windup") {
+        // Dramatic boss roar / pawing anticipation before charging!
+        e.walkPhase += dt * 16;
+        const shake = Math.sin(time * 32 + i);
+        rig.torso.rotation.x = -0.34 + shake * 0.04;
+        rig.torso.rotation.z = shake * 0.09;
+        rig.torso.rotation.y = Math.sin(time * 12 + i) * 0.14;
+        if (rig.head) rig.head.rotation.x = -0.32 + shake * 0.06;
+        if (rig.jaw) rig.jaw.rotation.x = 0.72 + Math.sin(time * 24) * 0.12;
+        if (rig.leftArm) rig.leftArm.rotation.x = -1.35 + Math.sin(e.walkPhase) * 0.25;
+        if (rig.rightArm) rig.rightArm.rotation.x = -1.35 - Math.sin(e.walkPhase) * 0.25;
+        if (rig.leftLeg) rig.leftLeg.rotation.x = Math.sin(e.walkPhase) * 0.45;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = -Math.sin(e.walkPhase) * 0.45;
+        if (rig.tail) rig.tail.rotation.y = Math.sin(time * 18 + i) * 0.55;
+        if (rig.tail2) rig.tail2.rotation.y = Math.sin(time * 18 + i - 0.8) * 0.7;
+        return;
+      }
+
+      if (state === "charge") {
+        // Furious bull-rush sprint!
+        e.walkPhase += dt * 19;
+        const s = Math.sin(e.walkPhase);
+        rig.torso.rotation.x = 0.34;
+        rig.torso.rotation.z = s * 0.16;
+        rig.torso.rotation.y = s * 0.12;
+        if (rig.head) rig.head.rotation.x = -0.18;
+        if (rig.jaw) rig.jaw.rotation.x = 0.58 + Math.abs(s) * 0.22;
+        if (rig.leftArm) rig.leftArm.rotation.x = -0.95 - s * 0.65;
+        if (rig.rightArm) rig.rightArm.rotation.x = -0.95 + s * 0.65;
+        if (rig.leftLeg) rig.leftLeg.rotation.x = s * 0.95;
+        if (rig.rightLeg) rig.rightLeg.rotation.x = -s * 0.95;
+        if (rig.tail) rig.tail.rotation.y = Math.sin(time * 16 + i) * 0.48;
+        if (rig.tail2) rig.tail2.rotation.y = Math.sin(time * 16 + i - 0.7) * 0.65;
+        return;
+      }
+
+      if (state === "recover") {
+        // Dizzy, panting vulnerable stagger!
+        const dizzy = Math.sin(time * 5.2 + i);
+        const pant = Math.sin(time * 8.5 + i);
+        rig.torso.rotation.x = 0.42 + pant * 0.06;
+        rig.torso.rotation.z = dizzy * 0.18;
+        rig.torso.rotation.y = dizzy * 0.14;
+        if (rig.head) {
+          rig.head.rotation.x = 0.28 + pant * 0.08;
+          rig.head.rotation.z = dizzy * 0.26;
+        }
+        if (rig.jaw) rig.jaw.rotation.x = 0.32 + pant * 0.18;
+        if (rig.leftArm) rig.leftArm.rotation.x = 0.35 + dizzy * 0.2;
+        if (rig.rightArm) rig.rightArm.rotation.x = 0.35 - dizzy * 0.2;
+        if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.85;
+        if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.85;
+        for (let leg = 0; leg < rig.extraLegs.length; leg++) {
+          rig.extraLegs[leg].rotation.x *= 0.88;
+          rig.extraLegs[leg].rotation.z = dizzy * 0.1;
+        }
+        if (rig.tail) rig.tail.rotation.y = dizzy * 0.22;
+        if (rig.tail2) rig.tail2.rotation.y = dizzy * 0.28;
+        return;
+      }
+
+      if (rig.head) {
+        rig.head.rotation.x = Math.sin(time * 4 + i) * 0.08;
+        rig.head.rotation.z = spec.id === "crab" ? Math.sin(time * 6.5 + i) * 0.12 : 0;
+      }
+      for (let leg = 0; leg < rig.extraLegs.length; leg++) {
+        const limb = rig.extraLegs[leg];
+        const phase = e.walkPhase + leg * Math.PI * 0.85;
+        limb.rotation.x += ((isMoving ? Math.sin(phase) * 0.44 : Math.sin(time * 2.5 + leg) * 0.05) - limb.rotation.x) * Math.min(1, 14 * dt);
+        limb.rotation.z = isMoving ? Math.max(0, Math.cos(phase)) * limb.userData.side * 0.26 : 0;
+      }
+      if (isMoving) {
+        e.walkPhase += dt * (spec.id === "spider" ? 12.5 : 8.8);
+        const s = Math.sin(e.walkPhase);
+        if (rig.leftLeg) rig.leftLeg.rotation.x = s * (wideStance ? 0.3 : 0.74);
+        if (rig.rightLeg) rig.rightLeg.rotation.x = -s * (wideStance ? 0.3 : 0.74);
+        if (rig.leftArm) {
+          rig.leftArm.rotation.x = -s * 0.48 - 0.18;
+          rig.leftArm.rotation.y = spec.id === "crab" ? Math.sin(time * 7 + i) * 0.18 : 0;
+        }
+        if (rig.rightArm) {
+          rig.rightArm.rotation.x = s * 0.48 - 0.18;
+          rig.rightArm.rotation.y = spec.id === "crab" ? -Math.sin(time * 7 + i) * 0.18 : 0;
+        }
+        rig.torso.rotation.z = s * 0.12;
+        rig.torso.rotation.x = 0.1;
+      } else {
+        const breath = Math.sin(time * 4.0 + i);
+        if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.85;
+        if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.85;
+        if (rig.leftArm) {
+          rig.leftArm.rotation.x = -0.18 + breath * 0.12;
+          rig.leftArm.rotation.y = spec.id === "crab" ? Math.sin(time * 5 + i) * 0.22 : 0;
+        }
+        if (rig.rightArm) {
+          rig.rightArm.rotation.x = -0.18 - breath * 0.12;
+          rig.rightArm.rotation.y = spec.id === "crab" ? -Math.sin(time * 5 + i) * 0.22 : 0;
+        }
+        rig.torso.rotation.z *= 0.85;
+        rig.torso.rotation.x = breath * 0.04;
+      }
+
+      // Big arm punch/claw swipe when smashing a building or attacking Zilla!
+      if (e.attackTimer > 0) {
+        const phase = 1 - e.attackTimer / CREATURE_ATTACK_TIME;
+        const strike = phase < 0.34 ? -Math.sin((phase / 0.34) * Math.PI) * 0.55
+          : Math.sin(((phase - 0.34) / 0.66) * Math.PI) * 1.55;
+        rig.torso.rotation.y = (wideStance ? 0.26 : 0.65) * strike;
+        rig.torso.rotation.x = (wideStance ? 0.3 : 0.18) * strike;
+        if (rig.rightArm) rig.rightArm.rotation.x = -1.42 * strike;
+        if (rig.leftArm) rig.leftArm.rotation.x = (spec.id === "crab" ? -1.25 : -0.72) * strike;
+        if (rig.head) rig.head.rotation.x = 0.32 * strike;
+        if (rig.jaw) rig.jaw.rotation.x = Math.max(0.08, 0.72 * Math.sin(phase * Math.PI));
+      } else {
+        rig.torso.rotation.y *= 0.8;
+        if (rig.jaw) rig.jaw.rotation.x = 0.08 + Math.sin(time * 4.8 + i) * 0.07;
+      }
+      if (rig.tail) {
+        rig.tail.rotation.y = Math.sin(time * (isMoving ? 9.0 : 3.8) + i) * 0.38;
+      }
+      if (rig.tail2) {
+        rig.tail2.rotation.y = Math.sin(time * (isMoving ? 9.0 : 3.8) + i - 0.85) * 0.52;
+      }
+    }
+
+    applyEnemyJuicyScale(e, dt, time, i, telegraphPct = 0) {
+      e.squash = Math.max(0, e.squash - dt * 5.2);
+      e.recoil = Math.max(0, e.recoil - dt * 6.5);
+      const base = e.isBoss ? 1.85 : 1.0;
+      const sq = Math.sin(e.squash * Math.PI) * 0.22;
+      const tele = telegraphPct > 0 ? Math.sin(time * 36 + i) * 0.06 * telegraphPct + 0.08 * telegraphPct : 0;
+      const breath = e.spec.isCreature ? Math.sin(time * 3.8 + i) * 0.025 : 0;
+      const sx = base * (1 + sq + tele - breath * 0.5);
+      const sy = base * (1 - sq * 0.85 + tele + breath);
+      const sz = base * (1 + sq + tele - e.recoil * 0.14);
+      e.group.scale.set(sx, sy, sz);
+    }
+
+    updateBossCharge(enemy, dt, time, i, player, world, dx, dz, distance) {
       enemy.chargeCooldown -= dt;
       if (enemy.recovery > 0) {
         enemy.recovery -= dt;
-        enemy.group.rotation.x = 0.32;
+        enemy.group.rotation.x = 0;
+        this.animateCreatureRig(enemy, dt, time, i, false, "recover");
+        this.applyEnemyJuicyScale(enemy, dt, time, i, 0);
+        if (enemy.hurtFlash > 0) {
+          enemy.hurtFlash -= dt;
+          enemy.bodyMat.color.setHex(enemy.hurtFlash > 0 ? 0xffffff : enemy.tint);
+        }
         return true;
       }
       if (enemy.chargeWindup > 0) {
         enemy.chargeWindup -= dt;
-        enemy.group.rotation.x = -0.25;
+        enemy.group.rotation.x = 0;
         enemy.group.rotation.y = Math.atan2(enemy.vx, enemy.vz);
-        if (enemy.chargeWindup <= 0) enemy.chargeTime = 0.7;
+        this.animateCreatureRig(enemy, dt, time, i, false, "windup");
+        const wPct = 1 - Math.max(0, enemy.chargeWindup) / 0.7;
+        this.applyEnemyJuicyScale(enemy, dt, time, i, wPct);
+        enemy.stepDustTimer -= dt;
+        if (enemy.stepDustTimer <= 0) {
+          enemy.stepDustTimer = 0.2;
+          this.callbacks.onEnemyStepDust?.(enemy.x, enemy.y + 0.2, enemy.z, 1.4);
+        }
+        if (enemy.hurtFlash > 0) {
+          enemy.hurtFlash -= dt;
+          enemy.bodyMat.color.setHex(enemy.hurtFlash > 0 ? 0xffffff : enemy.tint);
+        } else {
+          enemy.bodyMat.color.setHex(Math.sin(time * 34) > 0 ? 0xffedd5 : enemy.tint);
+        }
+        if (enemy.chargeWindup <= 0) {
+          enemy.chargeTime = 0.75;
+          enemy.squash = 0.85;
+          enemy.bodyMat.color.setHex(enemy.tint);
+        }
         return true;
       }
       if (enemy.chargeTime > 0) {
@@ -560,8 +741,19 @@
         enemy.x += enemy.vx * dt;
         enemy.z += enemy.vz * dt;
         enemy.y = world.mountainFloorAt(enemy.x, enemy.z);
-        enemy.group.position.set(enemy.x, enemy.y, enemy.z);
-        enemy.group.rotation.x = 0.25;
+        enemy.group.position.set(enemy.x, enemy.y + Math.abs(Math.sin(enemy.walkPhase)) * 0.45, enemy.z);
+        enemy.group.rotation.x = 0;
+        this.animateCreatureRig(enemy, dt, time, i, true, "charge");
+        this.applyEnemyJuicyScale(enemy, dt, time, i, 0);
+        enemy.stepDustTimer -= dt;
+        if (enemy.stepDustTimer <= 0) {
+          enemy.stepDustTimer = 0.11;
+          this.callbacks.onEnemyStepDust?.(enemy.x, enemy.y + 0.25, enemy.z, 1.75);
+        }
+        if (enemy.hurtFlash > 0) {
+          enemy.hurtFlash -= dt;
+          enemy.bodyMat.color.setHex(enemy.hurtFlash > 0 ? 0xffffff : enemy.tint);
+        }
         for (const building of world.activeBuildings) {
           if (building.flattened || !building.layers.length) continue;
           if (Math.abs(enemy.x - building.x) >= building.w / 2 + 1.2 || Math.abs(enemy.z - building.z) >= building.d / 2 + 1.2) continue;
@@ -569,14 +761,16 @@
           if (result) this.callbacks.onEnemyDestroyLayer?.(result);
           enemy.chargeTime = 0;
           enemy.recovery = 1.8;
+          enemy.squash = 1.0;
           this.callbacks.onStunt?.("bait", enemy.x, enemy.y, enemy.z);
           return true;
         }
         if (Math.hypot(player.x - enemy.x, player.y - enemy.y, player.z - enemy.z) < 4) {
           this.callbacks.onPlayerHit?.(enemy.spec.damage + 4, enemy.x, enemy.y + 1, enemy.z);
           enemy.chargeTime = 0;
+          enemy.squash = 0.9;
         }
-        if (enemy.chargeTime <= 0) enemy.recovery = 0.55;
+        if (enemy.chargeTime <= 0) enemy.recovery = 0.65;
         return true;
       }
       enemy.group.rotation.x = 0;
@@ -585,6 +779,7 @@
         enemy.vz = dz / distance * 29;
         enemy.chargeWindup = 0.7;
         enemy.chargeCooldown = 5;
+        enemy.stepDustTimer = 0;
         return true;
       }
       return false;
@@ -662,8 +857,8 @@
         const dz = pz - e.z;
         const distXZ = Math.max(0.01, Math.hypot(dx, dz));
 
-        if (e.isBoss && this.updateBossCharge(e, dt, player, world, dx, dz, distXZ)) {
-          if (e.recovery > 0 && !player.grounded && player.vy < -2 &&
+        if (e.isBoss && this.updateBossCharge(e, dt, time, i, player, world, dx, dz, distXZ)) {
+          if (e.recovery > 0 && !player.dead && player.vy < -2 &&
             player.y > e.y + 1.4 && player.y < e.y + 4.8 && distXZ < e.spec.radius + 2) {
             const result = this.damageEnemy(e, 3);
             if (result) this.callbacks.onEnemyStomped?.(result);
@@ -672,7 +867,13 @@
         }
         if (!e.isBoss && e.recovery > 0) {
           e.recovery -= dt;
-          e.group.rotation.x = 0.24;
+          e.group.rotation.x = 0;
+          this.animateCreatureRig(e, dt, time, i, false, "recover");
+          this.applyEnemyJuicyScale(e, dt, time, i, 0);
+          if (e.hurtFlash > 0) {
+            e.hurtFlash -= dt;
+            e.bodyMat.color.setHex(e.hurtFlash > 0 ? 0xffffff : e.tint);
+          }
           continue;
         }
         e.group.rotation.x = 0;
@@ -711,7 +912,7 @@
           }
 
           // Stay at reachable height above Zilla, lifting only when directly over a taller building
-          let minClearY = Math.max(3.2, player.y + spec.flyHeight + Math.sin(time * 2.4 + i) * 0.7);
+          let minClearY = Math.max(3.2, player.y + spec.flyHeight + Math.sin(time * 2.8 + i) * 0.78);
           for (let bIdx = 0; bIdx < buildings.length; bIdx++) {
             const b = buildings[bIdx];
             if (b.flattened || b.layers.length === 0) continue;
@@ -723,12 +924,55 @@
               if (roofY > minClearY) minClearY = roofY;
             }
           }
-          e.y += (minClearY - e.y) * Math.min(1, 4.2 * dt);
+          const prevY = e.y;
+          e.y += (minClearY - e.y) * Math.min(1, 4.5 * dt);
+          const climbRate = (e.y - prevY) / Math.max(0.008, dt);
 
-          if (e.rotor) e.rotor.rotation.y += 24 * dt;
-          if (spec.id === "ufo") e.group.rotation.y += 3.2 * dt;
-          else e.group.rotation.y = Math.atan2(px - e.x, pz - e.z);
-          e.group.rotation.z = Math.sin(time * 3 + i) * 0.12;
+          const rig = e.rig;
+          const targetBank = distXZ <= spec.range + 4
+            ? -e.orbitDir * (spec.id === "jet" ? 0.58 : spec.id === "chopper" ? 0.32 : 0.24)
+            : Math.sin(time * 3.2 + i) * 0.14;
+          const targetPitch = (spec.id === "chopper" ? 0.24 : spec.id === "drone" ? 0.22 : 0.12)
+            - Math.max(-0.32, Math.min(0.32, climbRate * 0.05))
+            - e.recoil * 0.38;
+          e.bankAngle += (targetBank - e.bankAngle) * Math.min(1, 7 * dt);
+          e.pitchAngle += (targetPitch - e.pitchAngle) * Math.min(1, 8 * dt);
+
+          if (e.rotor) e.rotor.rotation.y += 28 * dt;
+          if (rig) {
+            if (rig.tailRotor) rig.tailRotor.rotation.x += 34 * dt;
+            if (rig.subRotors && rig.subRotors.length) {
+              for (let rIdx = 0; rIdx < rig.subRotors.length; rIdx++) {
+                rig.subRotors[rIdx].rotation.y += (rIdx % 2 === 0 ? 34 : -34) * dt;
+              }
+            }
+            if (rig.flames && rig.flames.length) {
+              const boost = 0.85 + Math.sin(time * 52 + i) * 0.38 + (distXZ > spec.range + 4 ? 0.55 : 0) + e.recoil * 0.6;
+              for (let fIdx = 0; fIdx < rig.flames.length; fIdx++) {
+                rig.flames[fIdx].scale.set(1, 1, boost);
+              }
+            }
+            if (rig.spinRing) {
+              const teleBoost = e.fireTimer < 0.45 ? 2.6 : 1.0;
+              rig.spinRing.rotation.y += 7.5 * teleBoost * dt;
+            }
+            if (rig.coreGlow) {
+              const pulse = 0.85 + Math.sin(time * 16 + i) * 0.25 + (e.fireTimer < 0.45 ? 0.45 : 0);
+              rig.coreGlow.scale.set(pulse, 1, pulse);
+            }
+            if (rig.bodyPivot) {
+              rig.bodyPivot.rotation.x = e.pitchAngle;
+              rig.bodyPivot.rotation.z = e.bankAngle;
+            }
+          }
+
+          if (spec.id === "ufo") {
+            e.group.rotation.y += 1.6 * dt;
+            e.group.rotation.z = Math.sin(time * 3.8 + i) * 0.16;
+          } else {
+            e.group.rotation.y = Math.atan2(px - e.x, pz - e.z);
+            e.group.rotation.z = Math.sin(time * 3.5 + i) * 0.06;
+          }
         } else {
           // Ground enemies approach swiftly from down the street!
           const moveSpd = distXZ > 36 ? spec.speed * 1.45 : spec.speed;
@@ -817,61 +1061,42 @@
 
           const groundBaseY = world && world.isInWater(e.x, e.z) ? -0.85 : world.mountainFloorAt(e.x, e.z);
           e.y = groundBaseY;
-          e.group.rotation.y = Math.atan2(dx, dz);
+          const faceYaw = Math.atan2(dx, dz);
+          e.group.rotation.y = faceYaw;
 
-          // Full Zilla-style articulated animation for Giant Creatures!
-          if (e.rig) {
-            const rig = e.rig;
-            const wideStance = spec.id === "crab" || spec.id === "spider";
-            if (rig.head) rig.head.rotation.x = Math.sin(time * 4 + i) * 0.07;
-            for (let leg = 0; leg < rig.extraLegs.length; leg++) {
-              const limb = rig.extraLegs[leg];
-              const phase = e.walkPhase + leg * Math.PI;
-              limb.rotation.x += ((isMoving ? Math.sin(phase) * 0.36 : 0) - limb.rotation.x) * Math.min(1, 12 * dt);
-              limb.rotation.z = isMoving ? Math.max(0, Math.cos(phase)) * limb.userData.side * 0.18 : 0;
-            }
+          // Full articulated animation for Giant Creatures AND Ground Vehicles!
+          if (e.rig && !e.rig.isVehicle) {
+            this.animateCreatureRig(e, dt, time, i, isMoving, "normal");
             if (isMoving) {
-              e.walkPhase += dt * (spec.id === "spider" ? 11.5 : 8.2);
-              const s = Math.sin(e.walkPhase);
-              const c = Math.cos(e.walkPhase);
-              if (rig.leftLeg) rig.leftLeg.rotation.x = s * (wideStance ? 0.28 : 0.68);
-              if (rig.rightLeg) rig.rightLeg.rotation.x = -s * (wideStance ? 0.28 : 0.68);
-              if (rig.leftArm) rig.leftArm.rotation.x = -s * 0.42 - 0.15;
-              if (rig.rightArm) rig.rightArm.rotation.x = s * 0.42 - 0.15;
-              rig.torso.rotation.z = s * 0.1;
-              rig.torso.rotation.x = 0.08;
-              e.y = groundBaseY + Math.abs(c) * 0.28;
-            } else {
-              const breath = Math.sin(time * 3.8 + i);
-              if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.85;
-              if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.85;
-              if (rig.leftArm) rig.leftArm.rotation.x = -0.15 + breath * 0.08;
-              if (rig.rightArm) rig.rightArm.rotation.x = -0.15 - breath * 0.08;
-              rig.torso.rotation.z *= 0.85;
-              rig.torso.rotation.x = 0;
-            }
-            // Big arm punch/claw swipe when smashing a building or attacking Zilla!
-            if (e.attackTimer > 0) {
-              const phase = 1 - e.attackTimer / CREATURE_ATTACK_TIME;
-              const strike = phase < 0.36 ? -Math.sin(phase / 0.36 * Math.PI) * 0.45
-                : Math.sin((phase - 0.36) / 0.64 * Math.PI) * 1.45;
-              rig.torso.rotation.y = (wideStance ? 0.22 : 0.58) * strike;
-              rig.torso.rotation.x = (wideStance ? 0.27 : 0.15) * strike;
-              rig.rightArm.rotation.x = -1.3 * strike;
-              rig.leftArm.rotation.x = (spec.id === "crab" ? -1.12 : -0.62) * strike;
-              if (rig.head) rig.head.rotation.x = 0.28 * strike;
-              if (rig.jaw) rig.jaw.rotation.x = Math.max(0.06, 0.65 * Math.sin(phase * Math.PI));
-            } else {
-              rig.torso.rotation.y *= 0.8;
-              if (rig.jaw) rig.jaw.rotation.x = 0.08 + Math.sin(time * 4.5 + i) * 0.06;
-            }
-            if (rig.tail) {
-              rig.tail.rotation.y = Math.sin(time * (isMoving ? 8.5 : 3.5) + i) * 0.35;
+              e.y = groundBaseY + Math.abs(Math.cos(e.walkPhase)) * 0.3;
+              e.stepDustTimer -= dt;
+              if (e.stepDustTimer <= 0) {
+                e.stepDustTimer = e.isBoss ? 0.24 : 0.42;
+                this.callbacks.onEnemyStepDust?.(e.x, groundBaseY + 0.15, e.z, e.isBoss ? 1.5 : 0.85);
+              }
             }
           } else {
-            e.hopPhase += dt * 7;
-            e.y = groundBaseY + Math.abs(Math.sin(e.hopPhase)) * 0.06;
-            e.group.rotation.z = isMoving ? Math.sin(e.hopPhase) * 0.035 : 0;
+            e.hopPhase += dt * (isMoving ? 14 : 6);
+            e.y = groundBaseY + (isMoving ? Math.abs(Math.sin(e.hopPhase)) * 0.11 : Math.sin(e.hopPhase) * 0.025);
+            e.group.rotation.z = isMoving ? Math.sin(e.hopPhase) * 0.045 : 0;
+            if (e.rig && e.rig.isVehicle) {
+              const rig = e.rig;
+              if (rig.bodyPivot) {
+                // Rock backward on cannon/laser recoil + lean slightly on acceleration
+                rig.bodyPivot.rotation.x = -e.recoil * 0.26 + (isMoving ? 0.05 : 0);
+              }
+              if (rig.turret) {
+                // Smoothly track Zilla with subtle hunting sway
+                const sway = Math.sin(time * 2.4 + i) * 0.06;
+                rig.turret.rotation.y += (sway - rig.turret.rotation.y) * Math.min(1, 8 * dt);
+              }
+              if (rig.barrel) {
+                // Crisp cannon/dish kickback + vertical aim pitch toward Zilla
+                const aimPitch = Math.max(-0.45, Math.min(0.2, -Math.atan2(py - (e.y + 1.6), Math.max(4, distXZ))));
+                rig.barrel.rotation.x = aimPitch - e.recoil * 0.18;
+                rig.barrel.position.z = (spec.id === "tank" ? 1.08 : 0) - e.recoil * 0.55;
+              }
+            }
           }
         }
 
@@ -895,11 +1120,18 @@
           }
         }
 
-        // Hurt flash
+        // Hurt flash + pre-fire telegraph pulse + squash-and-stretch!
+        const telegraphPct = (!spec.melee && !spec.isCreature && distXZ < spec.range + 8 && e.fireTimer < 0.38 && e.fireTimer > 0)
+          ? (0.38 - e.fireTimer) / 0.38 : 0;
         if (e.hurtFlash > 0) {
           e.hurtFlash -= dt;
           e.bodyMat.color.setHex(e.hurtFlash > 0 ? 0xffffff : e.tint);
+        } else if (telegraphPct > 0) {
+          e.bodyMat.color.setHex(Math.sin(time * 40 + i) > 0 ? 0xfef08a : e.tint);
+        } else {
+          e.bodyMat.color.setHex(e.tint);
         }
+        this.applyEnemyJuicyScale(e, dt, time, i, telegraphPct);
 
         e.group.position.set(e.x, e.y, e.z);
 
@@ -944,6 +1176,8 @@
           e.fireTimer -= dt;
           if (e.fireTimer <= 0 && distXZ < spec.range + 8) {
             e.fireTimer = spec.fireRate * (0.85 + Math.random() * 0.35);
+            e.recoil = 1.0;
+            e.squash = 0.65;
             this.fireProjectile(
               e.x,
               ey + 0.3,
