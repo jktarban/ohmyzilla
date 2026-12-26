@@ -930,7 +930,7 @@
   }
 
   function hurtPlayer(damage, hx, hy, hz) {
-    if (player.invulnTimer > 0 || player.dead || activeSuper === "spin") return;
+    if (player.invulnTimer > 0 || player.dead || activeSuper === "spin" || promoRecording) return;
     player.hp = Math.max(0, player.hp - damage);
     player.invulnTimer = 0.55;
     player.squashY = 0.75;
@@ -2992,9 +2992,9 @@
     const pBoost = getPortraitDistBoost();
     const titan = enemies.titans.active;
     const titanDistance = titan ? Math.hypot(titan.x - player.x, titan.z - player.z) : Infinity;
-    const bossFraming = Math.max(0, Math.min(10, (47 - titanDistance) * 0.4));
-    const desiredDist = (player.climbing ? 22 : 20.5) + pBoost + bossFraming;
-    const desiredHeight = (player.climbing ? 11.5 : 12.5) + pBoost * 0.45;
+    const bossFraming = promoRecording ? 0 : Math.max(0, Math.min(10, (47 - titanDistance) * 0.4));
+    const desiredDist = promoRecording ? 15.5 : (player.climbing ? 22 : 20.5) + pBoost + bossFraming;
+    const desiredHeight = promoRecording ? 8.8 : (player.climbing ? 11.5 : 12.5) + pBoost * 0.45;
 
     const pivotX = player.x;
     const pivotY = player.y + 3.2;
@@ -3380,6 +3380,9 @@
       wireDbg("dbg-fps", () => {
         setFpsOverlayVisible(!fpsEl);
       });
+      wireDbg("dbg-promo", () => {
+        startPromoClipRecording();
+      });
       wireDbg("dbg-clear", () => {
         enemies.resetAll();
         bossBarEl.hidden = true;
@@ -3390,6 +3393,169 @@
         spawnCrowdedEnemies();
         stressSustain = true;
       }
+    }
+  }
+
+  // --- Local Promo Clip Recorder (6s HUD-free fighting & destruction loop for Animated Thumbnail) ---
+  let promoRecording = false;
+  let promoElapsed = 0;
+  let promoPunchCooldown = 0;
+  let promoJumpStep = 0;
+  let promoRecorder = null;
+  let promoChunks = [];
+
+  function startPromoClipRecording() {
+    if (promoRecording || typeof MediaRecorder === "undefined" || !renderer.domElement.captureStream) return;
+    if (isPaused) resumeGame();
+    if (player.dead) restartRun();
+
+    // Lock crisp 1280x720 16:9 HD landscape for Animated Thumbnail!
+    renderer.setPixelRatio(1);
+    renderer.setSize(1280, 720, false);
+    camera.aspect = 1280 / 720;
+    camera.fov = 54;
+    camera.updateProjectionMatrix();
+
+    // Stage Zilla in open downtown avenue facing -Z (north) with camera behind him at +Z!
+    // Nothing ever spawns behind Zilla so Zilla stays HUGE, centered, and 100% unobstructed!
+    player.hp = player.maxHp;
+    updateHpHUD();
+    player.x = -2;
+    player.z = 8;
+    player.y = 0.2;
+    player.vx = player.vy = player.vz = 0;
+    player.climbing = false;
+    player.climbBuilding = null;
+    player.standingBuilding = null;
+    player.grounded = true;
+    player.facing = Math.PI; // Facing -Z (away from camera toward the battle!)
+    camYaw = -0.28; // Slight dramatic 3/4 angle showing Zilla's side/back + full front battle!
+    currentCamDist = 15.5;
+    world.updateStreaming(player.x, player.z, 0, -1);
+
+    enemies.resetAll();
+    spawnCrowdedEnemies();
+    // Arrange enemies in a semicircle IN FRONT of Zilla (-Z) so Zilla is never blocked!
+    let idx = 0;
+    for (const e of enemies.pool) {
+      if (!e.active) continue;
+      const spread = ((idx % 7) - 3) * 0.36;
+      const dist = e.spec.fly ? 11 + (idx % 3) * 3 : 9 + (idx % 3) * 3.5;
+      e.x = player.x + Math.sin(spread) * dist;
+      e.z = player.z - Math.cos(spread) * dist;
+      e.y = e.spec.fly ? e.spec.flyHeight + 0.8 : 0.2;
+      e.group.position.set(e.x, e.y, e.z);
+      idx++;
+    }
+    // Spawn Storm Hydra (3-headed golden dragon) right in front of Zilla across the avenue!
+    const titan = enemies.titans.spawn(0, player.x + 6, player.z - 22, 1);
+    if (titan) {
+      titan.x = player.x + 7;
+      titan.z = player.z - 22;
+      titan.yaw = Math.atan2(player.x - titan.x, player.z - titan.z);
+      titan.model.group.position.set(titan.x, titan.y, titan.z);
+    }
+
+    const dbgPanel = document.getElementById("debug-panel");
+    if (dbgPanel) dbgPanel.hidden = true;
+    if (debugMenuEl) debugMenuEl.hidden = true;
+
+    const stream = renderer.domElement.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+      ? "video/webm;codecs=vp8"
+      : "video/webm";
+    promoChunks = [];
+    promoRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    promoRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) promoChunks.push(ev.data);
+    };
+    promoRecorder.onstop = () => {
+      promoRecording = false;
+      window.dispatchEvent(new Event("resize"));
+      const blob = new Blob(promoChunks, { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ohmyzilla-animated-thumbnail.webm";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (debugMenuEl) debugMenuEl.hidden = false;
+    };
+    promoRecording = true;
+    promoElapsed = 0;
+    promoPunchCooldown = 0.05;
+    promoJumpStep = 0;
+    promoRecorder.start(200);
+  }
+
+  function updatePromoChoreography(dt) {
+    if (!promoRecording) return;
+    promoElapsed += dt;
+    player.hp = player.maxHp;
+
+    // Gentle 3/4 hero pan (-0.28 -> +0.34) keeping camera ALWAYS on Zilla's clear side!
+    camYaw = -0.28 + Math.sin(promoElapsed * 0.55) * 0.52;
+
+    // Steer toward the enemies/buildings in front of Zilla (-Z) so Zilla is ALWAYS front-and-center brawling!
+    let tx = player.x + 2;
+    let tz = player.z - 12;
+    const boss = enemies.getActiveBoss();
+    if (boss && promoElapsed > 2.0) {
+      tx = boss.x;
+      tz = boss.z;
+    } else {
+      let bestDist = Infinity;
+      for (const b of world.activeBuildings) {
+        if (b.flattened || !b.layers.length || b.z > player.z + 2) continue;
+        const d = Math.hypot(b.x - player.x, b.z - player.z);
+        if (d < bestDist) { bestDist = d; tx = b.x; tz = b.z; }
+      }
+    }
+    const dx = tx - player.x;
+    const dz = tz - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 3.2 && !activeSuper) {
+      player.facing = Math.atan2(dx, dz);
+      player.vx = (dx / dist) * 12.5;
+      player.vz = (dz / dist) * 12.5;
+    }
+
+    // Non-stop punch/tail-whip combos!
+    promoPunchCooldown -= dt;
+    if (promoPunchCooldown <= 0 && !activeSuper) {
+      promoPunchCooldown = 0.26;
+      triggerPunch();
+    }
+
+    // 1.15s: Jump + Dive Stomp!
+    if (promoJumpStep === 0 && promoElapsed >= 1.15) {
+      promoJumpStep = 1;
+      triggerJump();
+    } else if (promoJumpStep === 1 && promoElapsed >= 1.52) {
+      promoJumpStep = 2;
+      triggerJump();
+    } else if (promoJumpStep === 2 && promoElapsed >= 2.2) {
+      // 2.2s: Sweeping Atomic Breath straight into Storm Hydra & buildings!
+      promoJumpStep = 3;
+      superCharge = 100;
+      triggerSuper("beam");
+    } else if (promoJumpStep === 3 && promoElapsed >= 4.4) {
+      // 4.4s: Tail Slam Super jump-smash into the crowd!
+      promoJumpStep = 4;
+      activeSuper = null;
+      superTimer = 0;
+      superCharge = 100;
+      triggerSuper("spin");
+    }
+
+    if (promoElapsed >= 6.2 && promoRecorder && promoRecorder.state !== "inactive") {
+      player.vx = 0;
+      player.vz = 0;
+      promoRecorder.stop();
     }
   }
 
@@ -3597,6 +3763,7 @@
     const dirZ = speed > 0.5 ? player.vz / speed : Math.cos(player.facing);
     world.updateStreaming(player.x, player.z, dirX, dirZ, superTimer > 0);
 
+    updatePromoChoreography(dt);
     updateDistrictToys(dt);
     updateFX(dt);
     updateHeartPickups(dt, time);
@@ -3605,7 +3772,8 @@
 
     enemies.updateMarkers(camera, player);
     const _tRen0 = performance.now();
-    hud.render(scene, camera, now);
+    if (promoRecording) renderer.render(scene, camera);
+    else hud.render(scene, camera, now);
     const _tRen1 = performance.now();
     perfUpdMs = perfUpdMs * 0.9 + (_tRen0 - _tUpd0) * 0.1;
     perfRenMs = perfRenMs * 0.9 + (_tRen1 - _tRen0) * 0.1;
