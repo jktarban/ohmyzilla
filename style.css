@@ -69,25 +69,6 @@ body {
   z-index: 5;
 }
 
-#screen-flash {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  z-index: 6;
-  transition: opacity 0.08s ease-out;
-}
-
-#screen-flash.hit-hurt {
-  background: radial-gradient(circle, transparent 55%, rgba(239, 68, 68, 0.42) 100%);
-  opacity: 1;
-}
-
-#screen-flash.hit-heal {
-  background: radial-gradient(circle, transparent 58%, rgba(74, 222, 128, 0.32) 100%);
-  opacity: 1;
-}
-
 .hud-stack {
   position: absolute;
   top: max(10px, env(safe-area-inset-top));
@@ -741,8 +722,7 @@ body {
   paint-order: stroke fill;
   text-shadow: 0 3px 0 #111827;
   white-space: nowrap;
-  will-change: transform, opacity;
-  animation: comicPop 0.72s cubic-bezier(0.18, 1.35, 0.32, 1) forwards;
+  visibility: hidden;
 }
 
 .comic-pop.big {
@@ -774,25 +754,6 @@ body {
   font-size: 21px;
   color: #4ade80;
   -webkit-text-stroke: 5px #111827;
-}
-
-@keyframes comicPop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.35) rotate(var(--rot, -6deg));
-  }
-  20% {
-    opacity: 1;
-    transform: translate(-50%, -85%) scale(1.22) rotate(var(--rot, -6deg));
-  }
-  70% {
-    opacity: 1;
-    transform: translate(-50%, -140%) scale(1.0) rotate(var(--rot, -6deg));
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -195%) scale(0.85) rotate(var(--rot, -6deg));
-  }
 }
 
 /* Touch controls (shown on touch devices or narrow screens) */
@@ -1115,4 +1076,19 @@ body {
 .comic-pop {
   contain: layout style paint;
   backface-visibility: hidden;
+}
+
+/* The canvas paints these controls. Keep their CSS layout and input targets. */
+.canvas-ui > :is(.hud-stack, .controls-hint, .touch-controls, .gameover-overlay) {
+  opacity: 0;
+}
+
+.canvas-ui :is(.stat-group, .combo-pill, .ride-pill, .mission-pill, .vital-row, .vital-mini, .gameover-card) {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+.canvas-ui :is(.action-btn, .retry-btn, .pause-btn, #hp-fill, #threat-fill, #super-fill, #boss-fill) {
+  transition: none;
 }

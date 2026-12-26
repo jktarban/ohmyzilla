@@ -5,8 +5,6 @@
   const T = typeof window.tr === "function" ? window.tr : (k, ...v) => k.replace(/\{(\d+)\}/g, (_, i) => v[i] ?? "");
 
   const canvas = document.getElementById("scene-canvas");
-  const screenFlashEl = document.getElementById("screen-flash");
-  const fxLayer = document.getElementById("fx-layer");
   const scoreEl = document.getElementById("score-value");
   const buildingsEl = document.getElementById("buildings-value");
   const comboPill = document.getElementById("combo-pill");
@@ -41,7 +39,6 @@
   const pauseOverlay = document.getElementById("pause-overlay");
   const resumeBtn = document.getElementById("resume-btn");
   const restartBtn = document.getElementById("restart-btn");
-  const controlsHint = document.getElementById("controls-hint");
   const scorePill = scoreEl.closest(".stat-group");
   const buildingsPill = buildingsEl.closest(".stat-group");
 
@@ -82,6 +79,7 @@
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.88;
 
+  const hud = window.createCanvasHUD(renderer, IS_MOBILE);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0ea5e9);
   scene.fog = new THREE.Fog(0x7cb9e8, IS_MOBILE ? 38 : 82, IS_MOBILE ? 84 : 175);
@@ -253,16 +251,6 @@
     ringInstMesh.setMatrixAt(idx, _instDummy.matrix);
     ringInstMesh.instanceMatrix.needsUpdate = true;
     if (ringInstMesh.instanceColor) ringInstMesh.instanceColor.needsUpdate = true;
-  }
-
-  // Screen flash helper (impact / hurt / heal)
-  let flashTimer = null;
-  function triggerScreenFlash(cls, durationMs = 110) {
-    screenFlashEl.className = cls;
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => {
-      screenFlashEl.className = "";
-    }, durationMs);
   }
 
   // Pooled 3D Comic Impact Starbursts (single InstancedMesh = 1 draw call!)
@@ -492,7 +480,7 @@
         p.active = false;
         p.group.visible = false;
         audio.playHeartPickup(p.golden);
-        triggerScreenFlash("hit-heal", 160);
+        hud.flash("hit-heal", 160);
         spawnStarburst(p.x, p.y + 0.6, p.z, p.golden ? 5.2 : 3.8, p.golden ? 0xfef08a : 0xff6b9d);
         player.hp = Math.min(player.maxHp, player.hp + p.heal);
         updateHpHUD();
@@ -630,16 +618,6 @@
   const projVec = new THREE.Vector3();
   const SMASH_WORDS = ["SMASH!", "CRUNCH!", "POW!", "BAM!", "WHAM!", "BOOM!"];
   const STOMP_WORDS = ["STOMP!", "KABOOM!", "CRUSH!", "KER-SLAM!", "MEGA STOMP!"];
-  const POPUP_POOL_SIZE = IS_MOBILE ? 6 : 12;
-  const popupPool = [];
-  for (let i = 0; i < POPUP_POOL_SIZE; i++) {
-    const el = document.createElement("div");
-    el.className = "comic-pop";
-    el.style.display = "none";
-    fxLayer.appendChild(el);
-    popupPool.push({ el, timer: null });
-  }
-  let popupCursor = 0;
   let lastPopupTime = 0;
 
   function spawnComicPopup(worldX, worldY, worldZ, text, styleClass = "") {
@@ -651,22 +629,7 @@
     if (projVec.z > 1) return;
     const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
     const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
-    const slot = popupPool[popupCursor];
-    popupCursor = (popupCursor + 1) % POPUP_POOL_SIZE;
-    clearTimeout(slot.timer);
-    const el = slot.el;
-    el.style.display = "none";
-    el.className = styleClass ? `comic-pop ${styleClass}` : "comic-pop";
-    el.textContent = text;
-    el.style.left = `${sx | 0}px`;
-    el.style.top = `${sy | 0}px`;
-    el.style.setProperty("--rot", `${(Math.random() * 18 - 9).toFixed(1)}deg`);
-    requestAnimationFrame(() => {
-      el.style.display = "";
-    });
-    slot.timer = setTimeout(() => {
-      el.style.display = "none";
-    }, 760);
+    hud.popup(sx, sy, text, styleClass, now);
   }
 
   // --- Game Juice / Score State ---
@@ -708,7 +671,7 @@
       const isFever = combo >= 10;
       comboPill.classList.toggle("fever", isFever);
       comboEl.textContent = isFever ? T("FEVER x{0}", combo) : T("COMBO x{0}", combo);
-      comboFill.style.transform = "scaleX(1)";
+      hud.setMeter(comboFill, 1);
       pulsePill(comboPill, 140);
     }
   }
@@ -736,7 +699,7 @@
 
   function updateSuperHUD() {
     const pct = atomicBreathTimer > 0 ? Math.max(0, atomicBreathTimer / SUPER_DURATION) : superCharge / 100;
-    superFillEl.style.transform = `scaleX(${pct})`;
+    hud.setMeter(superFillEl, pct);
     const active = atomicBreathTimer > 0 || superCharge >= 100;
     if (active !== superHudActive || (active && rollingSuper !== superHudRolling)) {
       superHudActive = active;
@@ -795,7 +758,7 @@
     }
     rideIconEl.textContent = info.icon;
     rideLabelEl.textContent = T(info.name);
-    rideFillEl.style.transform = "scaleX(1)";
+    hud.setMeter(rideFillEl, 1);
     ridePill.hidden = false;
     audio.playRidePickup();
     spawnShockwave(player.x, player.y + 0.3, player.z, 6.5, 0xf97316);
@@ -934,7 +897,7 @@
   function updateHpHUD() {
     const pct = Math.max(0, player.hp / player.maxHp);
     hpValueEl.textContent = String(Math.max(0, Math.ceil(player.hp)));
-    hpFillEl.style.transform = `scaleX(${pct})`;
+    hud.setMeter(hpFillEl, pct);
     hpFillEl.style.backgroundColor = pct > 0.5 ? "#22c55e" : pct > 0.25 ? "#facc15" : "#ef4444";
     pulsePill(hpPill, 140);
   }
@@ -954,7 +917,7 @@
     player.squashXZ = 1.25;
     camShake = Math.max(camShake, 0.9);
     audio.playZillaHurt();
-    triggerScreenFlash("hit-hurt", 180);
+    hud.flash("hit-hurt", 180);
     spawnStarburst(hx, hy, hz, 3.8, 0xef4444);
     updateHpHUD();
     spawnDebrisBurst(hx, hy, hz, 10, [0xef4444, 0xfef08a, 0x22c55e], 0.9, 10, [0.3, 0.65]);
@@ -1062,7 +1025,7 @@
     bossBarEl.hidden = true;
     lastBossPct = -1;
     waveLabelEl.textContent = T("WAVE {0}", 1);
-    threatFillEl.style.transform = "scaleX(0)";
+    hud.setMeter(threatFillEl, 0);
     for (let i = 0; i < heartPool.length; i++) {
       heartPool[i].active = false;
       heartPool[i].group.visible = false;
@@ -1184,10 +1147,10 @@
 
   function reportDestructionThreat(amount) {
     const info = enemies.addThreat(amount, player.x, player.z);
-    waveLabelEl.textContent = T("WAVE {0}", info.wave + 1);
     const pct = Math.min(1, info.threat / Math.max(1, info.threshold));
-    threatFillEl.style.transform = `scaleX(${pct})`;
+    hud.setMeter(threatFillEl, pct);
     if (info.spawnedWave) {
+      waveLabelEl.textContent = T("WAVE {0}", info.wave + 1);
       audio.playEnemyAlert();
       pulsePill(threatPill, 180);
     }
@@ -1323,7 +1286,6 @@
   // Floating drag-anywhere touch joystick & buttons
   const movePad = document.getElementById("move-pad");
   const joystickRing = document.getElementById("joystick-ring");
-  const joystickKnob = document.getElementById("joystick-knob");
   const btnJump = document.getElementById("btn-jump");
   const btnPunch = document.getElementById("btn-punch");
   let jumpBtnHeld = false;
@@ -1355,8 +1317,8 @@
       joyPointerId = null;
       touchMove.x = 0;
       touchMove.y = 0;
-      joystickKnob.style.transform = "translate(0, 0)";
       joystickRing.classList.remove("active");
+      hud.resetStick();
       joystickRing.style.left = "";
       joystickRing.style.top = "";
       joystickRing.style.bottom = "";
@@ -1376,7 +1338,7 @@
     }
     touchMove.x = dx / maxR;
     touchMove.y = dy / maxR;
-    joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    hud.moveStick(joyOriginX, joyOriginY, dx, dy);
   }
 
   if (btnJump) {
@@ -1417,9 +1379,9 @@
     joyPointerId = null;
     touchMove.x = 0;
     touchMove.y = 0;
-    if (joystickKnob) joystickKnob.style.transform = "translate(0, 0)";
     if (joystickRing) {
       joystickRing.classList.remove("active");
+      hud.resetStick();
       joystickRing.style.left = "";
       joystickRing.style.top = "";
       joystickRing.style.bottom = "";
@@ -2929,7 +2891,6 @@
     camera.fov = getBaseFov() + fovKick;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (isPaused) renderer.render(scene, camera);
   });
 
   // Notify platform SDK that the canvas is loaded immediately (zero menu at start!)
@@ -3155,6 +3116,7 @@
   function tick(now) {
     requestAnimationFrame(tick);
     if (isPaused) {
+      if (hud.needsRender()) hud.render(scene, camera, now);
       lastTime = now;
       fpsLastCheck = now;
       fpsFrames = 0;
@@ -3212,7 +3174,7 @@
       hitstopTimer -= rawDt;
       // Keep camera shake alive during hitstop for extra punch!
       updateCameraAndSky(rawDt * 0.35);
-      renderer.render(scene, camera);
+      hud.render(scene, camera, now);
       return;
     }
 
@@ -3226,7 +3188,7 @@
         comboPill.hidden = true;
         comboPill.classList.remove("fever");
       } else if (!comboPill.hidden) {
-        comboFill.style.transform = `scaleX(${Math.max(0, comboTimer / COMBO_DURATION)})`;
+        hud.setMeter(comboFill, Math.max(0, comboTimer / COMBO_DURATION));
       }
     }
 
@@ -3236,7 +3198,7 @@
       if (rideTimer <= 0) {
         clearRide();
       } else {
-        rideFillEl.style.transform = `scaleX(${Math.max(0, rideTimer / rideMaxDuration)})`;
+        hud.setMeter(rideFillEl, Math.max(0, rideTimer / rideMaxDuration));
       }
     }
 
@@ -3308,7 +3270,7 @@
       }
       updateFX(dt);
       updateCameraAndSky(dt);
-      renderer.render(scene, camera);
+      hud.render(scene, camera, now);
       return;
     }
 
@@ -3325,11 +3287,11 @@
     // Update Boss HP bar if a Mega Boss is active
     const boss = enemies.getActiveBoss();
     if (boss) {
-      bossBarEl.hidden = false;
+      if (bossBarEl.hidden) bossBarEl.hidden = false;
       const bossPct = Math.round(Math.max(0, boss.hp / boss.maxHp) * 100);
       if (bossPct !== lastBossPct) {
         lastBossPct = bossPct;
-        bossFillEl.style.transform = `scaleX(${bossPct / 100})`;
+        hud.setMeter(bossFillEl, bossPct / 100);
       }
     } else if (!bossBarEl.hidden) {
       bossBarEl.hidden = true;
@@ -3350,7 +3312,7 @@
 
     enemies.updateMarkers(camera, player);
     const _tRen0 = performance.now();
-    renderer.render(scene, camera);
+    hud.render(scene, camera, now);
     const _tRen1 = performance.now();
     perfUpdMs = perfUpdMs * 0.9 + (_tRen0 - _tUpd0) * 0.1;
     perfRenMs = perfRenMs * 0.9 + (_tRen1 - _tRen0) * 0.1;
