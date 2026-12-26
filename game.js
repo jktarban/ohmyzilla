@@ -30,10 +30,6 @@
   const waveLabelEl = document.getElementById("wave-label");
   const threatFillEl = document.getElementById("threat-fill");
   const gameoverOverlay = document.getElementById("gameover-overlay");
-  const goScoreVal = document.getElementById("go-score-val");
-  const goBestVal = document.getElementById("go-best-val");
-  const goBuildingsVal = document.getElementById("go-buildings-val");
-  const goWaveVal = document.getElementById("go-wave-val");
   const retryBtn = document.getElementById("retry-btn");
   const pauseBtn = document.getElementById("pause-btn");
   const pauseOverlay = document.getElementById("pause-overlay");
@@ -936,6 +932,22 @@
     }
   }
 
+  // Reuse the already localized grid. Pausing never saves a high score.
+  const statsGrid = gameoverOverlay.querySelector(".gameover-stats");
+  pauseOverlay.querySelector(".pause-actions").before(statsGrid.cloneNode(true));
+  function showRunCard(overlay) {
+    const values = {
+      score: score.toLocaleString(),
+      best: bestScore.toLocaleString(),
+      buildings: Math.max(0, world.stats.buildingsDestroyed - runBuildingsStart),
+      wave: Math.max(1, enemies.wave + 1),
+    };
+    for (const field of overlay.querySelectorAll("[data-stat]")) {
+      field.textContent = values[field.dataset.stat];
+    }
+    overlay.hidden = false;
+  }
+
   function showGameOverScreen() {
     if (score > bestScore) {
       bestScore = score;
@@ -945,12 +957,7 @@
         // Ignore storage errors in restricted environments
       }
     }
-    const runBuildings = Math.max(0, world.stats.buildingsDestroyed - runBuildingsStart);
-    goScoreVal.textContent = score.toLocaleString();
-    goBestVal.textContent = bestScore.toLocaleString();
-    goBuildingsVal.textContent = String(runBuildings);
-    goWaveVal.textContent = String(Math.max(1, enemies.wave + 1));
-    gameoverOverlay.hidden = false;
+    showRunCard(gameoverOverlay);
   }
 
   let isPaused = false;
@@ -958,7 +965,7 @@
   function pauseGame() {
     if (isPaused || player.dead) return;
     isPaused = true;
-    pauseOverlay.hidden = false;
+    showRunCard(pauseOverlay);
     clearActiveInputs();
     audio.setPaused(true);
     if (window.poki) window.poki.setPaused(true);
@@ -3116,7 +3123,7 @@
   function tick(now) {
     requestAnimationFrame(tick);
     if (isPaused) {
-      if (hud.needsRender()) hud.render(scene, camera, now);
+      hud.render(scene, camera, now);
       lastTime = now;
       fpsLastCheck = now;
       fpsFrames = 0;

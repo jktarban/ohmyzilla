@@ -8,7 +8,6 @@ window.createCanvasHUD = function (renderer, mobile) {
   const camera = new THREE.OrthographicCamera(0, innerWidth, 0, -innerHeight, 0, 2);
   const quad = new THREE.PlaneGeometry(1, 1);
   const density = Math.min(devicePixelRatio || 1, mobile ? 1 : 1.5);
-  let dirty = true;
 
   function plane(order, color = 0xffffff) {
     const material = new THREE.MeshBasicMaterial({
@@ -101,8 +100,12 @@ window.createCanvasHUD = function (renderer, mobile) {
   const icons = new Map();
   const meters = new Map();
   const panels = [];
-  const shade = plane(30, 0x0f172a);
-  shade.material.opacity = 0.58;
+  // Cache one small city frame behind each dialog so its idle loop can
+  // animate without redrawing the world or advancing gameplay.
+  const city = sprite(0);
+  const shade = plane(30, 0x081339);
+  shade.material.opacity = 0.84;
+  const card = window.createRunCard(sprite, begin, density);
   const pad = 12;
 
   function paintNode(ctx, node) {
@@ -153,6 +156,9 @@ window.createCanvasHUD = function (renderer, mobile) {
       style.webkitTextStrokeWidth = css.webkitTextStrokeWidth;
       style.webkitTextStrokeColor = css.webkitTextStrokeColor;
     }
+    // A frame can run between a resize event and this layout callback.
+    // Invalidate the cached frame together with the viewport it belongs to.
+    if (camera.right !== innerWidth || camera.bottom !== -innerHeight) city.visible = false;
     camera.right = innerWidth;
     camera.bottom = -innerHeight;
     camera.updateProjectionMatrix();
@@ -172,7 +178,13 @@ window.createCanvasHUD = function (renderer, mobile) {
         panel.repaint = true;
         continue;
       }
-      if (panel.dialog) shade.visible = true;
+      if (panel.dialog) {
+        shade.visible = true;
+        mesh.visible = false;
+        if (panel.repaint) card.show(root, rect);
+        panel.repaint = false;
+        continue;
+      }
       if (panel.width !== rect.width + pad * 2 || panel.height !== rect.height + pad * 2) panel.repaint = true;
       const x = rect.x + rect.width / 2;
       const y = rect.y + rect.height / 2;
@@ -188,7 +200,10 @@ window.createCanvasHUD = function (renderer, mobile) {
       paintNode(ctx, root);
       ctx.restore();
     }
-    dirty = true;
+    if (!shade.visible) {
+      city.visible = false;
+      card.hide();
+    }
   });
 
   function invalidate(panel) {
@@ -199,9 +214,12 @@ window.createCanvasHUD = function (renderer, mobile) {
   }
 
   function addPanel(root, order) {
-    const panel = { root, mesh: sprite(order), bars: [], repaint: true, popUntil: 0, dialog: root.matches(".gameover-card") };
+    const panel = {
+      root, mesh: sprite(order), bars: [], repaint: true, popUntil: 0,
+      dialog: root.matches(".gameover-card"),
+    };
     panels.push(panel);
-    if (root.id === "joystick-ring" || root.id === "joystick-knob") {
+    if (panel.dialog || root.id === "joystick-ring" || root.id === "joystick-knob") {
       layout.observe(root);
       return panel;
     }
@@ -239,7 +257,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     ".boss-bar", ".controls-hint", ".action-pad", ".gameover-card",
   ].join(", ");
   document.querySelectorAll(panelSelector).forEach(root => {
-    addPanel(root, root.matches(".gameover-card") ? 31 : 20);
+    addPanel(root, 20);
   });
   const ring = addPanel(document.getElementById("joystick-ring"), 22);
   const knob = addPanel(document.getElementById("joystick-knob"), 23);
@@ -337,8 +355,19 @@ window.createCanvasHUD = function (renderer, mobile) {
   renderer.info.autoReset = false;
   function render(world, view, now) {
     renderer.info.reset();
-    renderer.render(world, view);
+    if (!shade.visible || !city.visible) {
+      renderer.render(world, view);
+      if (shade.visible) {
+        const w = Math.max(1, Math.ceil(innerWidth / 3));
+        const h = Math.max(1, Math.ceil(innerHeight / 3));
+        const ctx = begin(city, w, h);
+        ctx.drawImage(renderer.domElement, 0, 0, w, h);
+        city.position.copy(shade.position);
+        city.scale.copy(shade.scale);
+      }
+    }
     animateEffects(now);
+    card.animate(now);
     for (const panel of panels) {
       const { mesh } = panel;
       if (!mesh.visible) continue;
@@ -360,11 +389,10 @@ window.createCanvasHUD = function (renderer, mobile) {
       }
     }
     // Both passes target the same canvas, including hitstop and paused frames.
-    renderer.autoClear = false;
+    renderer.autoClear = city.visible;
     renderer.render(scene, camera);
     renderer.autoClear = true;
-    dirty = false;
   }
 
-  return { render, moveStick, resetStick, setMeter, popup, flash, needsRender: () => dirty };
+  return { render, moveStick, resetStick, setMeter, popup, flash };
 };

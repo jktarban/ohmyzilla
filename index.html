@@ -18,6 +18,7 @@
   <script defer src="voxel-toon.js"></script>
   <script defer src="world.js"></script>
   <script defer src="enemies.js"></script>
+  <script defer src="run-card.js"></script>
   <script defer src="canvas-hud.js"></script>
   <script defer src="game.js"></script>
 </head>
@@ -99,23 +100,22 @@
         <div class="gameover-stats">
           <div class="go-stat go-score">
             <span class="go-label" data-localize>SCORE</span>
-            <strong id="go-score-val">0</strong>
+            <strong data-stat="score">0</strong>
           </div>
           <div class="go-stat go-best">
             <span class="go-label" data-localize>BEST</span>
-            <strong id="go-best-val">0</strong>
+            <strong data-stat="best">0</strong>
           </div>
           <div class="go-stat go-buildings">
             <span class="go-label" data-localize>BUILDINGS</span>
-            <strong id="go-buildings-val">0</strong>
+            <strong data-stat="buildings">0</strong>
           </div>
           <div class="go-stat go-wave">
             <span class="go-label" data-localize>WAVE</span>
-            <strong id="go-wave-val">1</strong>
+            <strong data-stat="wave">1</strong>
           </div>
         </div>
         <button id="retry-btn" class="retry-btn" type="button">
-          <span class="retry-icon">🔄</span>
           <span data-localize>RETRY</span>
         </button>
       </div>
@@ -126,11 +126,9 @@
         <h2 id="pause-title" class="gameover-title pause-title" data-localize>PAUSED</h2>
         <div class="pause-actions">
           <button id="resume-btn" class="retry-btn pause-resume-btn" type="button">
-            <span class="retry-icon" aria-hidden="true">▶️</span>
             <span data-localize>RESUME</span>
           </button>
           <button id="restart-btn" class="retry-btn pause-restart-btn" type="button">
-            <span class="retry-icon" aria-hidden="true">🔄</span>
             <span data-localize>RESTART</span>
           </button>
         </div>

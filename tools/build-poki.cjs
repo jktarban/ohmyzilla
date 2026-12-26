@@ -14,7 +14,7 @@ const host = "127.0.0.1";
 const normal = process.argv.includes("--normal");
 const target = normal ? "Normal" : "Poki";
 const sdk = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
-const scripts = ["localization.js", "audio.js", "voxel-toon.js", "world.js", "enemies.js", "canvas-hud.js", "game.js"];
+const scripts = ["localization.js", "audio.js", "voxel-toon.js", "world.js", "enemies.js", "run-card.js", "canvas-hud.js", "game.js"];
 if (!normal) scripts.unshift("poki-platform.js");
 const files = ["assets", "PHASER-LICENSE.md", "phaser.min.js", "three.min.js", "style.css", ...scripts];
 
