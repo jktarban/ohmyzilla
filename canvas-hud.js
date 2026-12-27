@@ -182,6 +182,7 @@ window.createCanvasHUD = function (renderer, mobile) {
       }
       if (root.id === "evolution") {
         mesh.visible = false;
+        anchors.power = rect;
         if (panel.repaint) card.showPowers(root, rect);
         panel.repaint = false;
         continue;
@@ -376,7 +377,7 @@ window.createCanvasHUD = function (renderer, mobile) {
   function guide(angle, caption, choosing, point) {
     if (caption !== lastCue) {
       lastCue = caption;
-      cueWidth = 36;
+      cueWidth = caption.startsWith("🏢") ? 56 : 36;
       const ctx = begin(cue, cueWidth, 29);
       ctx.fillStyle = "#111827";
       ctx.beginPath();
@@ -515,7 +516,8 @@ window.createCanvasHUD = function (renderer, mobile) {
     if (touch) {
       if (name === "jump" || name === "roof" || name === "dive") targetId = "btn-jump";
       else if (name === "attack" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
-      else if (name !== "power" && name !== "spin") targetId = "stick";
+      else if (name === "power") targetId = "power";
+      else if (name !== "spin") targetId = "stick";
     }
     const ctx = begin(lessonText, 600, 68);
     ctx.font = '400 44px "Lilita One", Fredoka, sans-serif';
@@ -560,7 +562,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     const anchor = anchors[targetId];
     if (!ring.mesh.visible || (!drag && !anchor)) { glove.visible = ripple.visible = false; return; }
     const px = drag ? ring.mesh.position.x : anchor.x + anchor.width/2;
-    const py = drag ? -ring.mesh.position.y : anchor.y + anchor.height/2;
+    const py = drag ? -ring.mesh.position.y : anchor.y + anchor.height * (targetId === "power" && anchor.height > anchor.width*.2 ? .7 : .5);
     const slide = drag ? 1 - Math.cos(phase * Math.PI*2) : 0;
     const size = Math.min(1, innerWidth / 390, innerHeight / 380);
     const tap = drag ? 1 : press;

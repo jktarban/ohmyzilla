@@ -31,9 +31,16 @@ async function check(device, attack) {
   assert.ok(api.ready);
   assert.ok(events.includes("entry/canvas/ready"));
   assert.ok(events.includes("entry/canvas/focused"));
+  api.observe(21, "cars", true);
+  api.firstMiss("wall-behind");
+  api.firstMiss("no-wall");
   api.skill("climb", false);
   api.firstOffer();
   api.firstOffer();
+  api.offerAction("visible");
+  api.offerAction("pressed");
+  api.offerAction("pressed");
+  assert.equal(events.filter(e => e === "power/first-offer/pressed").length, 1);
   api.steered("roll");
   api.steered("roll");
   assert.equal(events.filter(e => e === "super/roll/steered").length, 1);
@@ -111,6 +118,18 @@ async function check(device, attack) {
   assert.ok(events.includes("controls/first-attack/" + attack));
   assert.ok(events.includes("controls/first-move/" + device));
   assert.equal(events.filter(e => e.startsWith("combat/first-hit/")).length, 1);
+  api.offerAction("cancelled");
+  assert.ok(!events.includes("power/first-offer/cancelled"));
+  assert.ok(events.includes("early-power/30-seconds-to-6-minutes/chosen"));
+  assert.ok(events.includes("early-hp/30-seconds-to-6-minutes/critical"));
+  assert.ok(events.includes("early-goal/1-minute-to-2-minutes/cars"));
+  assert.equal(events.filter(e => e.startsWith("attack/first-miss/")).length, 1);
+  api.observe(60, "fuel", false);
+  api.observe(60, "fuel", true);
+  assert.ok(events.includes("activity/idle-15s/returned"));
+  now += 1800000;
+  timer();
+  for (const m of [15, 20, 30]) assert.ok(events.includes("activity/" + m + "-minutes/idle"));
   assert.equal(new Set(events).size, events.length);
 
   // A new gameplay must separate K.O. from voluntary pause and page hiding.

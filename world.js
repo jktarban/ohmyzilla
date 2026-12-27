@@ -385,6 +385,17 @@
       this.activeBuildings = []; // flat list of buildings in visible/nearby chunks for fast collision
       this.activeTrees = [];
       this.activeProps = [];
+      // Two reusable objective props live outside persistent chunk records.
+      this.supplies = ["fuel", "stunt"].map(kind => {
+        const toy = kind === "stunt" ? "baseball" : null;
+        const mesh = toy ? createDistrictToy(toy) : VoxelToon.createPropMesh(kind);
+        const prop = { ...PROP_META[kind], kind, toy, mesh, destroyed: true,
+          temporary: true, x: 0, z: 0, y: PROP_META[kind].yOffset };
+        mesh.visible = false;
+        this.worldGroup.add(mesh);
+        this.activeProps.push(prop);
+        return prop;
+      });
       this.activeRides = [];
       this.cars = [];
       this.carGroup = new THREE.Group();
@@ -522,6 +533,7 @@
       this.activeBuildings.length = 0;
       this.activeTrees.length = 0;
       this.activeProps.length = 0;
+      this.activeProps.push(...this.supplies);
       this.activeRides.length = 0;
       for (const chunk of this.chunks.values()) {
         if (!chunk.group.visible) continue;
@@ -1060,7 +1072,7 @@
       });
 
       this.worldGroup.add(group);
-      this.chunks.set(key, { cx, cz, wx, wz, group, buildings, trees, props, rides, goals });
+      this.chunks.set(key, { cx, cz, wx, wz, group, buildings, trees, props, rides, goals, biome });
     }
 
     /**
@@ -1139,9 +1151,52 @@
       return true;
     }
 
+    clearMissionProps() {
+      for (const prop of this.supplies) {
+        prop.destroyed = true;
+        prop.mesh.visible = false;
+      }
+    }
+
+    supplyMissionProp(kind, x, z) {
+      const prop = this.supplies[kind === "fuel" ? 0 : 1];
+      if (!prop.destroyed && Math.hypot(prop.x-x, prop.z-z) < 36) return prop;
+      // Use a clear street in a loaded city. Keep destructible scenery intact.
+      let best = Infinity, px = 0, pz = 0;
+      for (const chunk of this.chunks.values()) {
+        if (!chunk.group.visible || chunk.biome !== "city") continue;
+        for (let i = 0; i < 8; i++) {
+          const dx = (i & 1 ? -1 : 1) * (i & 4 ? 16 : 8);
+          const tx = chunk.wx + (i & 2 ? dx : 0);
+          const tz = chunk.wz + (i & 2 ? 0 : dx);
+          const distance = Math.hypot(tx-x, tz-z);
+          if (distance < 6 || distance >= best || distance > 35) continue;
+          let clear = true;
+          for (const other of this.activeProps) {
+            if (other !== prop && !other.destroyed && Math.hypot(tx-other.x,tz-other.z) < prop.radius+other.radius) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) { best = distance; px = tx; pz = tz; }
+        }
+      }
+      if (!Number.isFinite(best)) return null;
+      prop.destroyed = false;
+      prop.x = px;
+      prop.z = pz;
+      prop.mesh.position.set(px, prop.toy ? prop.y : .2, pz);
+      prop.mesh.visible = true;
+      return prop;
+    }
+
     destroyProp(prop) {
       if (!prop || prop.destroyed) return false;
       prop.destroyed = true;
+      if (prop.temporary) {
+        prop.mesh.visible = false;
+        return true;
+      }
       this.destroyedProps.add(prop.key);
       prop.chunkGroup.remove(prop.mesh);
       return true;

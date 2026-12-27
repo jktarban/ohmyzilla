@@ -1,6 +1,6 @@
 "use strict";
 
-const PLAY_SECONDS = [5, 15, 30, 60, 120, 180, 300, 360, 420, 600];
+const PLAY_SECONDS = [5, 15, 30, 60, 120, 180, 300, 360, 420, 600, 900, 1200, 1800];
 
 class PokiPlatform {
   constructor(sdk, page = document, host = window) {
@@ -14,6 +14,8 @@ class PokiPlatform {
     this.attackState = "no-press";
     this.moveState = "no-input";
     this.firstStop = true;
+    this.lastIntent = 0;
+    this.earlyStates = [];
     this.skills = Object.create(null);
     this.pauseReason = "paused";
     this.interacted = false;
@@ -109,6 +111,22 @@ class PokiPlatform {
       const seconds = PLAY_SECONDS[this.nextCheckpoint++];
       const label = seconds < 60 ? seconds + "-seconds" : seconds === 60 ? "1-minute" : seconds / 60 + "-minutes";
       this.milestone("playtime", label, "reached");
+      if (seconds === 30 || seconds === 60) {
+        const health = this.hp <= 25 ? "critical" : this.hp <= 60 ? "hurt" : "healthy";
+        this.earlyStates.push([label, health, this.goal || "unknown", this.attackState,
+          this.offered ? this.firstSelected ? "chosen" : this.offerAt !== undefined ? "pending" : "lost" : "none"]);
+      }
+      if (seconds === 30 || seconds === 60 || seconds === 120 || seconds === 360) {
+        for (const [at, health, goal, attack, power] of this.earlyStates) {
+          if (seconds < 120 && at !== label) continue;
+          const group = at + "-to-" + label;
+          this.milestone("early-hp", group, health);
+          this.milestone("early-goal", group, goal);
+          this.milestone("early-contact", group, attack);
+          this.milestone("early-power", group, power);
+        }
+      }
+      if (seconds >= 360) this.milestone("activity", label, this.activePlayMs - this.lastIntent < 15000 ? "recent" : "idle");
       if (seconds <= 120) this.controlSnapshot(label);
     }
     if (active && this.nextCheckpoint < PLAY_SECONDS.length) {
@@ -123,6 +141,31 @@ class PokiPlatform {
     return this.activePlayMs + (this.active ? performance.now() - this.activeSince : 0);
   }
 
+  observe(hp, goal, intent) {
+    this.hp = hp;
+    this.goal = goal;
+    if (!this.active) return;
+    const now = this.activeMs();
+    if (intent) {
+      if (this.idle) this.milestone("activity", "idle-15s", "returned");
+      this.lastIntent = now;
+      this.idle = false;
+    } else if (!this.idle && now - this.lastIntent >= 15000) {
+      this.idle = true;
+      this.milestone("activity", "idle-15s", "entered");
+    }
+  }
+
+  firstMiss(reason) {
+    if (this.missed) return;
+    this.missed = true;
+    this.milestone("attack", "first-miss", reason);
+  }
+
+  offerAction(action) {
+    if (this.offerAt !== undefined) this.milestone("power", "first-offer", action);
+  }
+
   firstOffer() {
     if (this.offered) return;
     this.offered = true;
@@ -133,6 +176,7 @@ class PokiPlatform {
   selectedPower(choice) {
     if (this.offerAt === undefined) return;
     this.checkFollowup();
+    this.firstSelected = true;
     this.milestone("power", "first-offer", this.activeMs() - this.offerAt <= 5000 ? "selected-by-5s" : "selected-later");
     if (choice) this.milestone("power", "first-choice", choice);
     this.offerAt = undefined;
@@ -152,6 +196,7 @@ class PokiPlatform {
   }
 
   runEnded() {
+    this.offerAction("pending-at-end");
     this.checkFollowup();
     this.offerAt = this.retryAt = undefined;
     this.awaitHit = false;
