@@ -14,6 +14,8 @@ class PokiPlatform {
     this.attackState = "no-press";
     this.moveState = "no-input";
     this.firstStop = true;
+    this.skills = Object.create(null);
+    this.pauseReason = "paused";
     this.interacted = false;
     this.paused = false;
     this.ready = false;
@@ -74,7 +76,8 @@ class PokiPlatform {
     this.reportGameplay();
   }
 
-  setPaused(paused) {
+  setPaused(paused, reason = "paused") {
+    this.pauseReason = reason;
     this.paused = paused;
     this.reportGameplay();
   }
@@ -92,7 +95,7 @@ class PokiPlatform {
     if (!active && this.firstStop) {
       this.firstStop = false;
       this.controlSnapshot("first-stop");
-      this.milestone("interruption", "first-stop", this.paused ? "paused" : this.page.hidden ? "hidden" : "blur");
+      this.milestone("interruption", "first-stop", this.paused ? this.pauseReason : this.page.hidden ? "hidden" : "blur");
     }
     this.send(active ? "gameplayStart" : "gameplayStop");
   }
@@ -106,7 +109,7 @@ class PokiPlatform {
       const seconds = PLAY_SECONDS[this.nextCheckpoint++];
       const label = seconds < 60 ? seconds + "-seconds" : seconds === 60 ? "1-minute" : seconds / 60 + "-minutes";
       this.milestone("playtime", label, "reached");
-      if (seconds <= 30) this.controlSnapshot(label);
+      if (seconds <= 120) this.controlSnapshot(label);
     }
     if (active && this.nextCheckpoint < PLAY_SECONDS.length) {
       this.playtimeTimer = setTimeout(
@@ -127,10 +130,11 @@ class PokiPlatform {
     this.milestone("power", "first-offer", "shown");
   }
 
-  selectedPower() {
+  selectedPower(choice) {
     if (this.offerAt === undefined) return;
     this.checkFollowup();
     this.milestone("power", "first-offer", this.activeMs() - this.offerAt <= 5000 ? "selected-by-5s" : "selected-later");
+    if (choice) this.milestone("power", "first-choice", choice);
     this.offerAt = undefined;
     this.awaitHit = true;
   }
@@ -169,7 +173,31 @@ class PokiPlatform {
       seconds < 180 ? "2-3m" : seconds < 360 ? "3-6m" : "6m-plus");
   }
 
+  steered(move) {
+    if (!this.sdk || this.steering?.[move]) return;
+    this.steering ??= Object.create(null);
+    this.steering[move] = true;
+    this.milestone("super", move, "steered");
+  }
+
+  skill(name, success) {
+    if (!this.sdk || this.skills[name] === "success") return;
+    const state = success ? "success" : "started";
+    if (this.skills[name] === state) return;
+    this.skills[name] = state;
+    this.milestone("mechanic", name, state);
+  }
+
   controlSnapshot(label) {
+    // Report the basic skills even when never used. Context-dependent skills
+    // enter the snapshot only once the player has had an opportunity.
+    for (const name of ["jump", "climb", "hold", "camera", "dive", "air", "roof", "wall-hit",
+      "combo", "roll", "beam", "spin", "heart", "ride", "fuel", "bowled"]) {
+      const state = this.skills[name];
+      if (state || name === "jump" || name === "climb" || name === "hold" || name === "camera") {
+        this.milestone("skill-" + name, label, state || "unseen");
+      }
+    }
     this.milestone("attack", label, this.attackState);
     this.milestone("movement", label, this.moveState);
     const walked = this.moveState === "moved";

@@ -43,10 +43,6 @@ function releasePage() {
     throw new Error("Release page must not include local debug menu");
   }
   for (const file of files) fs.accessSync(path.join(root, file), fs.constants.R_OK);
-  // Opt in only for a separate follow-up playtest, after measuring guidance.
-  if (process.argv.includes("--five-cars")) {
-    html = html.replace("<body>", '<body data-car-goal="5">');
-  }
   if (normal) {
     return html
       .replace(/^\s*<!-- poki-sdk-slot -->[ \t]*\r?$/m, "")

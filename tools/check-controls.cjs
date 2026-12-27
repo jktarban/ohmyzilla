@@ -31,12 +31,21 @@ async function check(device, attack) {
   assert.ok(api.ready);
   assert.ok(events.includes("entry/canvas/ready"));
   assert.ok(events.includes("entry/canvas/focused"));
+  api.skill("climb", false);
   api.firstOffer();
   api.firstOffer();
+  api.steered("roll");
+  api.steered("roll");
+  assert.equal(events.filter(e => e === "super/roll/steered").length, 1);
   now = 5000;
   if (attack === "mouse") api.selectedPower();
   timer();
   assert.ok(events.includes("onboarding/5-seconds/neither"));
+  assert.ok(events.includes("skill-jump/5-seconds/unseen"));
+  assert.ok(events.includes("skill-climb/5-seconds/started"));
+  api.skill("climb", true);
+  api.skill("climb", false);
+  api.skill("climb", true);
   api.movePressed(device);
   api.attackPressed(attack);
   api.attackPressed(attack);
@@ -44,6 +53,7 @@ async function check(device, attack) {
   listeners.blur();
   assert.ok(events.includes("movement/first-stop/input-only"));
   assert.ok(events.includes("attack/first-stop/pressed-without-hit"));
+  assert.ok(events.includes("skill-climb/first-stop/success"));
   assert.equal(timer, undefined);
   now += 60000;
   listeners.focus();
@@ -60,7 +70,7 @@ async function check(device, attack) {
   api.checkFollowup();
   if (attack !== "mouse") {
     assert.ok(events.includes("power/first-offer/open-10s"));
-    api.selectedPower();
+    api.selectedPower("tail");
     assert.ok(!events.includes("power/first-choice/next-hit"));
     api.attackHit("car");
   }
@@ -92,11 +102,34 @@ async function check(device, attack) {
   assert.ok(events.includes("playtime/6-minutes/reached"));
   assert.ok(events.includes("attack/30-seconds/hit"));
   assert.ok(events.includes("movement/30-seconds/moved"));
+  assert.ok(events.includes("skill-climb/1-minute/success"));
+  assert.ok(events.includes("skill-climb/2-minutes/success"));
+  assert.ok(events.includes("attack/2-minutes/hit"));
+  assert.equal(events.filter(e => e === "mechanic/climb/success").length, 1);
+  if (attack !== "mouse") assert.ok(events.includes("power/first-choice/tail"));
   assert.equal(events.filter(e => e.startsWith("controls/first-attack/")).length, 1);
   assert.ok(events.includes("controls/first-attack/" + attack));
   assert.ok(events.includes("controls/first-move/" + device));
   assert.equal(events.filter(e => e.startsWith("combat/first-hit/")).length, 1);
   assert.equal(new Set(events).size, events.length);
+
+  // A new gameplay must separate K.O. from voluntary pause and page hiding.
+  const stop = attack === "mouse" ? "death" : attack === "touch" ? "hidden" : "paused";
+  events.length = 0;
+  vm.runInNewContext(source, {
+    window: host, document: host, performance: { now: () => now },
+    setTimeout(fn) { timer = fn; }, clearTimeout() { timer = undefined; },
+  });
+  host.poki.loaded({});
+  await new Promise(resolve => setImmediate(resolve));
+  host.poki.firstInput();
+  if (stop === "hidden") {
+    host.hidden = true;
+    listeners.visibilitychange();
+  } else host.poki.setPaused(true, stop);
+  assert.ok(events.includes("interruption/first-stop/" + stop));
+  assert.equal(timer, undefined);
+  assert.equal(events.filter(e => e.startsWith("interruption/first-stop/")).length, 1);
 }
 
 Promise.all([check("wasd", "mouse"), check("arrows", "keyboard"), check("joystick", "touch")])

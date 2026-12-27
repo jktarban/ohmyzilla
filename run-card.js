@@ -437,14 +437,17 @@ window.createRunCard = function (sprite, begin, density) {
     const intro = Math.min(1.02, pop(t / 0.26));
     powerTitle.position.set(powerX, -powerY - (35 - 4 * (1 - intro) + Math.sin(t * 3) * 1.0) * powerUnit, -1);
     powerTitle.scale.set(490 * powerUnit * intro, 78 * powerUnit * intro, 1);
+    // A short ripple across the real choices, preserving their hit boxes.
+    const reminder = !motion.matches && hot === null && !down && t > 1.5;
     for (let i = 0; i < 3; i++) {
       const button = powerButtons[i];
       const goal = button.disabled ? 0 : down === button ? -3 : hot === button || document.activeElement === button ? 4 : 0;
       offsets[i] += (goal - offsets[i]) * (motion.matches ? 1 : 0.33);
       const bounce = Math.min(1.02, pop((t - i * 0.055) / 0.28));
       const mesh = choices[i];
-      const scale = powerUnit * bounce * (1 + offsets[i] * 0.002);
-      mesh.position.set(powerX + (i - 1) * 158 * powerUnit, -powerY - ((compact ? 33 : 118) + (1 - bounce) * 15 - offsets[i]) * powerUnit, -1);
+      const beat = reminder && !button.disabled ? Math.max(0, Math.sin(Math.min(Math.PI, (t % 3.8 - .16*i)*6))) : 0;
+      const scale = powerUnit * bounce * (1 + offsets[i] * 0.002 + beat*.035);
+      mesh.position.set(powerX + (i - 1) * 158 * powerUnit, -powerY - ((compact ? 33 : 118) + (1 - bounce) * 15 - offsets[i] - beat*6) * powerUnit, -1);
       mesh.scale.set(158 * scale, (compact ? 65 : 110) * scale, 1);
       mesh.rotation.z = (1 - i) * 0.045 * (1 - bounce);
     }

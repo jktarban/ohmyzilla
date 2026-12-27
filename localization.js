@@ -3,6 +3,17 @@
 // English keys are also the fallback. Columns follow the language order below.
 const gameLanguages = ["en", "fr", "it", "de", "es", "tr", "pt", "ru", "zh", "ja", "ko"];
 const gameTranslations = new Map(`
+Move|Bouge|Muoviti|Bewegen|Muévete|Hareket et|Mova-se|Двигайся|移动|移動|이동
+Drag to move|Glisse pour bouger|Trascina per muoverti|Zum Bewegen ziehen|Arrastra para moverte|Hareket için sürükle|Arraste para mover|Веди пальцем|拖动移动|ドラッグで移動|드래그로 이동
+Push into a wall|Avance contre un mur|Spingi contro il muro|Zur Wand laufen|Avanza hacia la pared|Duvara doğru ilerle|Avance contra a parede|Иди на стену|朝墙移动攀爬|壁に向かって進もう|벽 쪽으로 이동
+Jump again to slam|Resaute pour écraser|Salta ancora per colpire|Nochmal springen zum Stampfen|Salta de nuevo para aplastar|Ezmek için tekrar zıpla|Pule de novo para esmagar|Прыгни ещё раз для удара|再跳一次猛砸|もう一度ジャンプで急降下|한 번 더 점프해 내리찍기
+Jump and punch|Saute et frappe|Salta e colpisci|Springen und schlagen|Salta y golpea|Zıpla ve vur|Pule e soque|Прыгни и ударь|跳跃出拳|ジャンプしてパンチ|점프 후 펀치
+Hold for a tail whip|Maintiens pour fouetter|Tieni premuto per la codata|Halten für Schwanzhieb|Mantén para dar un coletazo|Kuyruk için basılı tut|Segure para dar uma rabada|Зажми для удара хвостом|按住甩尾|長押しで尻尾攻撃|길게 눌러 꼬리치기
+Smash the tank|Frappe la citerne|Colpisci la cisterna|Tank zerschlagen|Golpea la cisterna|Depoyu parçala|Quebre o tanque|Разбей цистерну|击破油罐|燃料タンクを壊そう|연료 탱크 부수기
+Hit the object into a car|Projette l’objet sur une voiture|Lancia l’oggetto su un’auto|Objekt gegen Auto schlagen|Lanza el objeto a un auto|Cismi arabaya fırlat|Jogue o objeto num carro|Ударом запусти предмет в авто|把物体打向汽车|物を車に打ち込もう|물체를 쳐서 차에 맞히기
+Steer into buildings|Fonce dans les immeubles|Punta agli edifici|In Gebäude lenken|Dirígete a los edificios|Binalara yönel|Mire nos prédios|Направляйся на здания|转向撞击大楼|建物に突っ込もう|건물 쪽으로 조종
+Aim the beam|Vise avec le rayon|Mira col raggio|Strahl ausrichten|Apunta el rayo|Işını yönlendir|Mire o raio|Направь луч|瞄准光束|ビームを狙おう|광선 조준
+Hit cars|Frappe les voitures|Colpisci le auto|Autos treffen|Golpea autos|Arabalara vur|Acerte os carros|Бей машины|攻击汽车|車を攻撃|자동차 치기
 Dodge rockets|Évite les roquettes|Schiva i razzi|Raketen ausweichen|Esquiva cohetes|Roketlerden kaç|Desvie dos foguetes|Уклоняйся от ракет|躲开火箭|ロケットを避けよう|로켓을 피하세요
 Get closer|Approche-toi|Avvicinati|Geh näher ran|Acércate|Yaklaş|Chegue mais perto|Подойди ближе|靠近目标|近づこう|더 가까이
 Hold to smash|Maintiens pour frapper|Tieni premuto|Gedrückt halten|Mantén pulsado|Basılı tut|Segure para bater|Зажми для удара|按住攻击|長押しで攻撃|길게 눌러 공격

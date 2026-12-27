@@ -110,6 +110,7 @@ window.createCanvasHUD = function (renderer, mobile) {
 
   function paintNode(ctx, node) {
     const rect = node.getBoundingClientRect();
+    if (node.id === "btn-jump" || node.id === "btn-punch") anchors[node.id] = rect;
     if ((!rect.width || !rect.height) && !meters.has(node)) return;
     const style = getComputedStyle(node);
     if (meters.has(node)) {
@@ -372,10 +373,10 @@ window.createCanvasHUD = function (renderer, mobile) {
   }
   hideGuide();
 
-  function guide(angle, caption, traffic) {
+  function guide(angle, caption, choosing, point) {
     if (caption !== lastCue) {
       lastCue = caption;
-      cueWidth = traffic ? 36 : 126;
+      cueWidth = 36;
       const ctx = begin(cue, cueWidth, 29);
       ctx.fillStyle = "#111827";
       ctx.beginPath();
@@ -383,25 +384,198 @@ window.createCanvasHUD = function (renderer, mobile) {
       else ctx.rect(0, 0, cueWidth, 29);
       ctx.fill();
       ctx.fillStyle = "#fff8cd";
-      ctx.font = traffic ? "18px sans-serif" : '700 14px Fredoka, sans-serif';
+      ctx.font = "18px sans-serif";
       ctx.fillText(caption, cueWidth / 2, 15, cueWidth - 12);
     }
     const dx = Math.sin(angle), dy = -Math.cos(angle);
     const radius = Math.min(125, innerWidth * 0.2, innerHeight * 0.17);
-    // Put longer instructions above the avatar, even on a narrow phone.
-    const x = innerWidth / 2 + (traffic ? radius : Math.min(radius, innerWidth * 0.12)) * dx;
-    const y = traffic ? Math.max(106, Math.min(innerHeight - 102, innerHeight * 0.49 + radius * dy))
-      : Math.max(123, innerHeight * 0.28);
+    const limit = innerHeight * (choosing ? .47 : .68);
+    const pinned = point && point.z >= -1 && point.z <= 1 && Math.abs(point.x) < .86 &&
+      (1-point.y)*innerHeight/2 > innerHeight*.42 + 46 && (1-point.y)*innerHeight/2 < limit+42;
+    const x = pinned ? (1+point.x)*innerWidth/2 : innerWidth/2 + radius*dx;
+    const y = pinned ? (1-point.y)*innerHeight/2-43 :
+      Math.min(limit, Math.max(innerHeight*.42, innerHeight*.5 + radius*dy));
     cue.visible = pointer.visible = true;
     cue.position.set(x, -y, -1);
     const reach = 1 / Math.max(Math.abs(dx) / (cueWidth / 2 + 14), Math.abs(dy) / 28);
-    pointer.position.set(x + reach * dx, -y - reach * dy, -1);
-    pointer.rotation.z = -angle;
+    pointer.position.set(pinned ? x : x + reach * dx, -y - (pinned ? 28 : reach * dy), -1);
+    pointer.rotation.z = pinned ? Math.PI : -angle;
     const scale = 24 + Math.sin(performance.now() * 0.007) * 2;
     pointer.scale.set(scale, scale, 1);
   }
 
+  // Draw the instruction into the recording buffer, never over a hit target.
+  const lessonText = sprite(25), keyArt = sprite(26), glove = sprite(28), ripple = sprite(27);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const anchors = { "btn-punch": null, "btn-jump": null };
+  const palm = begin(glove, 64, 72);
+  palm.lineJoin = palm.lineCap = "round";
+  function shape(d, fill, width = 3.6) {
+    const path = new Path2D(d);
+    palm.lineWidth = width;
+    palm.strokeStyle = "#101932";
+    palm.fillStyle = fill;
+    palm.fill(path);
+    palm.stroke(path);
+  }
+  shape("M20 59 L5 40 Q1 32 9 31 Q13 30 20 37 L13 13 C11 4 22 2 25 10 L30 24 Q35 19 41 24 Q46 21 51 27 Q60 25 60 35 L58 49 L52 59Z", "#fffefa");
+  shape("M21 57 L51 52 Q56 52 56 56 L57 62 Q57 66 52 66 L26 70 Q21 70 20 65Z", "#45d6ff");
+  shape("M30 24 L32 32 M41 24 L42 31 M51 27 L51 33", "#ffffff", 3);
+  const pulse = begin(ripple, 100, 100);
+  pulse.beginPath();
+  pulse.arc(50, 50, 43, 0, Math.PI*2);
+  pulse.lineWidth = 10;
+  pulse.strokeStyle = "#11213d";
+  pulse.stroke();
+  pulse.lineWidth = 5;
+  pulse.strokeStyle = "#ffeb55";
+  pulse.stroke();
+  glove.visible = ripple.visible = false;
+  let lessonName = "", lessonStart = 0, targetId = "", lessonY = 0, unit = 1;
+  let lastKeys = "", lastLabel = "", isTouch = false;
+  // Each cap has a raised rim and its own travel. Direction clusters mirror
+  // the physical keyboard, including the gap above A and D.
+  const keyRest = sprite(26);
+  let cluster = false;
+  function drawKeys(mesh, name, keys, down) {
+    const ctx = begin(mesh, 422, 128);
+    const ink = "#101b32";
+    function box(x,y,w,h,r,fill,stroke=0) {
+      ctx.beginPath();
+      ctx.roundRect(x,y,w,h,r);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = ink; ctx.lineWidth = stroke; ctx.stroke(); }
+    }
+    function cap(x,y,legend,width=52,active=true) {
+      const pressed = down && active;
+      const top = y + (pressed ? 6 : 0);
+      const left = x-width/2;
+      box(left,y+6,width,48,9,ink,4);
+      box(left,y+4,width,47,9,pressed ? "#cf7620" : "#94acca",4);
+      box(left,top,width,44,9,pressed ? "#ffcc35" : "#f5faff",4);
+      box(left+5,top+4,width-10,4,2,pressed ? "#fff497" : "#fff");
+      ctx.fillStyle = ink;
+      ctx.font = '700 29px Fredoka, sans-serif';
+      if ("←↑↓→".includes(legend)) {
+        ctx.save();
+        ctx.translate(x,top+22);
+        ctx.rotate("↑→↓←".indexOf(legend)*Math.PI/2);
+        ctx.fill(new Path2D("M0 -14 L14 0 H5 V13 H-5 V0 H-14 Z"));
+        ctx.restore();
+      } else ctx.fillText(legend,x,top+23,width-12);
+    }
+    function symbol(s) {
+      ctx.font = "bold 31px sans-serif";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 7;
+      ctx.strokeText(s,211,72);
+      ctx.fillStyle = "white";
+      ctx.fillText(s,211,72);
+    }
+    if (cluster) {
+      for (const x of [102,320]) {
+        const labels = x === 102 ? "WASD" : "↑←↓→";
+        cap(x,5,labels[0]);
+        for (let j=0;j<3;j++) cap(x+58*(j-1),65,labels[j+1],52,false);
+      }
+      symbol("/");
+    } else if (name === "camera" || name === "power") {
+      if (name === "power") {
+        for (let i=0;i<3;i++) cap(153+i*58,39,String(i+1));
+      } else { cap(182,39,"Q"); cap(240,39,"E"); }
+    } else if (name === "jump" || name === "roof" || name === "dive" || name === "air") {
+      const pair = name === "air";
+      cap(pair ? 111 : 211,39,pair ? jumpKeyLabel : keys,174);
+      if (pair) {
+        ctx.save(); ctx.translate(16,-8); symbol("+"); ctx.restore();
+        cap(283,39,"J");
+      }
+    } else {
+      box(119,16,65,99,29,ink,4);
+      box(119,12,65,96,29,"#e9f2ff",4);
+      box(123,16,27,41,[25,0,0,0],down ? "#ff8b36" : "#ffe458");
+      box(149,13,4,45,2,ink);
+      box(120,55,63,4,2,ink);
+      box(146,28,11,21,5,"#7a91ae",3);
+      symbol("/");
+      cap(267,39,"J");
+    }
+  }
+  const jumpKeyLabel = window.tr("SPACE");
+  function coach(name, keys, label, touch) {
+    lessonName = name;
+    lessonStart = performance.now();
+    lessonText.visible = keyRest.visible = keyArt.visible = glove.visible = ripple.visible = false;
+    if (!name) return;
+    lastKeys = keys;
+    lastLabel = label;
+    isTouch = touch;
+    targetId = "";
+    if (touch) {
+      if (name === "jump" || name === "roof" || name === "dive") targetId = "btn-jump";
+      else if (name === "attack" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
+      else if (name !== "power" && name !== "spin") targetId = "stick";
+    }
+    const ctx = begin(lessonText, 600, 68);
+    ctx.font = '400 44px "Lilita One", Fredoka, sans-serif';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#111b32";
+    ctx.strokeText(label, 300, 38, 568);
+    ctx.strokeText(label, 300, 33, 568);
+    ctx.fillStyle = "#fffbea";
+    ctx.fillText(label, 300, 33, 568);
+    if (!touch && name !== "spin") {
+      cluster = name === "move" || name === "climb" || name === "beam" || name === "approach" || name === "roll";
+      drawKeys(keyRest, name, keys, false);
+      drawKeys(keyArt, name, keys, true);
+    }
+    unit = Math.min(1.12, innerWidth / 620, innerHeight / (touch ? 550 : 710));
+    if (touch) unit = Math.min(1, innerWidth / 610, Math.max(.45, innerHeight/680));
+    lessonY = innerWidth < innerHeight ? Math.max(146, innerHeight * .235) :
+      Math.max(76, innerHeight * (touch ? .28 : .235));
+  }
+  function animateCoach(now) {
+    if (!lessonName || shade.visible) return;
+    const age = Math.max(0, now-lessonStart);
+    const phase = reduced.matches ? .28 : (age % 1440) / 1440;
+    const intro = reduced.matches ? 1 : Math.min(1, age / 190);
+    const scale = unit * (1 - .18 * (1-intro) + .09 * Math.sin(intro*Math.PI));
+    const press = Math.min(1, phase*6, (1-phase)*5);
+    const x = innerWidth / 2;
+    const desktop = !isTouch && lessonName !== "spin";
+    const keyScale = Math.min(scale, innerHeight / 790);
+    const y = desktop ? Math.max(74,innerHeight*.19) : lessonY;
+    lessonText.position.set(x, -y - (desktop ? (cluster ? 84 : 66) : 0)*keyScale, -1);
+    lessonText.scale.set(600*scale, 68*scale, 1);
+    if (desktop) {
+      keyArt.visible = phase < .56;
+      keyRest.visible = !keyArt.visible;
+      const mesh = keyArt.visible ? keyArt : keyRest;
+      mesh.position.set(x, -y + 8*keyScale, -1);
+      mesh.scale.set(422*keyScale, 128*keyScale, 1);
+    }
+    if (!targetId) return;
+    const drag = targetId === "stick";
+    const anchor = anchors[targetId];
+    if (!ring.mesh.visible || (!drag && !anchor)) { glove.visible = ripple.visible = false; return; }
+    const px = drag ? ring.mesh.position.x : anchor.x + anchor.width/2;
+    const py = drag ? -ring.mesh.position.y : anchor.y + anchor.height/2;
+    const slide = drag ? 1 - Math.cos(phase * Math.PI*2) : 0;
+    const size = Math.min(1, innerWidth / 390, innerHeight / 380);
+    const tap = drag ? 1 : press;
+    glove.visible = ripple.visible = true;
+    const handSize = size * (1.1 - tap * .2);
+    glove.scale.set(64*handSize, 72*handSize, 1);
+    glove.position.set(px+12*handSize + slide*11, -py-22*handSize + slide*15 + (1-tap)*18, -1);
+    const radius = (drag ? 104 : 82) * size * (1 + phase*.28);
+    ripple.scale.set(radius,radius,1);
+    ripple.position.set(px,-py,-1);
+    ripple.material.opacity = reduced.matches ? .88 : 1 - phase*.82;
+  }
+
   function refresh() {
+    if (lessonName) coach(lessonName, lastKeys, lastLabel, isTouch);
     for (const panel of panels) invalidate(panel);
   }
   window.addEventListener("resize", refresh);
@@ -424,6 +598,7 @@ window.createCanvasHUD = function (renderer, mobile) {
       }
     }
     animateEffects(now);
+    animateCoach(now);
     card.animate(now);
     card.animatePowers(now);
     for (const panel of panels) {
@@ -452,5 +627,5 @@ window.createCanvasHUD = function (renderer, mobile) {
     renderer.autoClear = true;
   }
 
-  return { render, guide, hideGuide, moveStick, resetStick, setMeter, popup, flash };
+  return { render, coach, guide, hideGuide, moveStick, resetStick, setMeter, popup, flash };
 };

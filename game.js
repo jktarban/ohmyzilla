@@ -453,6 +453,7 @@
       const dy = player.y + 2.2 - p.y;
       const dz = player.z - p.z;
       const dist = Math.hypot(dx, dy * 0.7, dz);
+      if (dist < 12) skill("heart");
       if (dist < 6.5 && dist > 0.01) {
         const pull = Math.min(1, (6.5 - dist) / 4.5) * 16 * dt;
         p.x += (dx / dist) * pull;
@@ -476,6 +477,7 @@
       if (dist < 3.0 && !player.dead) {
         p.active = false;
         p.group.visible = false;
+        skill("heart", true);
         audio.playHeartPickup(p.golden);
         hud.flash("hit-heal", 160);
         spawnStarburst(p.x, p.y + 0.6, p.z, p.golden ? 5.2 : 3.8, p.golden ? 0xfef08a : 0xff6b9d);
@@ -594,9 +596,11 @@
 
       // Collect!
       const dist = Math.hypot(player.x - p.x, (player.y + 1.5 - p.y) * 0.6, player.z - p.z);
+      if (dist < 12) skill("ride");
       if (dist < 3.4 && !player.dead) {
         p.active = false;
         p.group.visible = false;
+        skill("ride", true);
         equipRide(p.kind);
       }
     }
@@ -713,8 +717,18 @@
   function triggerSuper(move) {
     if (player.dead || isPaused || superCharge < 100 || activeSuper || player.whipTimer > 0) return;
     const choice = Math.random();
+    if (currentMission?.type === "roll" && !missionTransitioning) {
+      move = "roll";
+      currentMission.granted = true;
+      stageEvent("roll-ready");
+    }
     if (window.poki) window.poki.milestone("combat", "super", "activated");
     activeSuper = move ?? (choice < 1 / 3 ? "beam" : choice < 2 / 3 ? "roll" : "spin");
+    skill(activeSuper);
+    if (window.poki) {
+      window.poki.milestone("super", "meter", "filled");
+      window.poki.milestone("super", activeSuper, "assigned");
+    }
     superCharge = 0;
     superTimer = SUPER_DURATION;
     atomicTickTimer = 0;
@@ -804,15 +818,15 @@
   ];
   const evolution = document.getElementById("evolution");
   const powers = [0, 0, 0];
+  const powerNames = ["jab", "tail", "super"];
   const powerButtons = evolution.querySelectorAll("button");
   let pendingPowers = 0;
   let playerBuildings = 0;
   const touchLayout = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
-  let idleSeconds = 0, movingSeconds = 0, unusedPower = 0, retrySeconds = 0;
+  let unusedPower = 0, retrySeconds = 0;
   let runMoved = false, runPressed = false, runHit = false;
-  let nextScan = 0, guideTarget = null, titanWon = false, guidingCars = false;
+  let nextScan = 0, guideTarget = null, titanWon = false;
   const road = { x: 0, z: 0 };
-  const approachHint = T("Get closer"), holdHint = T("Hold to smash"), clickHint = T("CLICK") + "  /  J";
   const stageNames = ["first-building", "three-buildings", "two-enemies", "cars", "five-buildings",
     "six-enemies", "fuel", "bowled", "roll", "landmarks"];
 
@@ -860,19 +874,154 @@
     return target;
   }
 
+  // One non-interactive instruction. Skills persist across retries.
+  const coach = document.getElementById("coach");
+  const moveKey = "WASD / ←↑↓→", jumpKey = T("SPACE"), punchKey = T("CLICK") + " / J";
+  const lessons = {
+    move: [moveKey, "Move", "Drag to move"],
+    attack: [punchKey, "Hold to smash"],
+    approach: [moveKey, "Get closer"],
+    climb: [moveKey, "Push into a wall"],
+    jump: [jumpKey, "Jump"],
+    roof: [jumpKey, "Jump / Roof Stomp"],
+    dive: [jumpKey, "Jump again to slam"],
+    air: [jumpKey + " + J", "Jump and punch"],
+    hold: [punchKey, "Hold for a tail whip"],
+    camera: ["Q / E", "Rotate Cam"],
+    power: ["1 · 2 · 3", "Choose a power"],
+    cars: [punchKey, "Hit cars"],
+    fuel: [punchKey, "Smash the tank"],
+    bowled: [punchKey, "Hit the object into a car"],
+    roll: [moveKey, "Steer into buildings"],
+    beam: [moveKey, "Aim the beam"],
+    spin: ["💥", "TAIL SLAM!"],
+  };
+  const learned = Object.create(null), attempted = Object.create(null), shown = Object.create(null);
+  const answered = Object.create(null);
+  let lesson = "", lessonAge = 0, breakTime = 0, runTime = 0, heldTime = 0, orbit = 0;
+  let scanTime = 0, nearWall = false, nearFlyer = false, guideKind = "";
+  function hideLesson(delay = 0) {
+    if (!lesson) return;
+    coach.hidden = true;
+    hud.coach("");
+    lesson = "";
+    breakTime = delay;
+  }
+  function skill(name, success = false) {
+    const flags = success ? learned : attempted;
+    if (flags[name] || promoRecording) return;
+    flags[name] = true;
+    if (window.poki) window.poki.skill(name, success);
+  }
+  function respond(name) {
+    if (lesson === name) hideLesson(.75);
+    if (shown[name] && !answered[name]) {
+      answered[name] = true;
+      if (window.poki) window.poki.milestone("tutorial", name, "responded");
+    }
+  }
+  function showLesson(name) {
+    if (lesson === name) return;
+    const entry = lessons[name];
+    if (name === "attack") {
+      if (window.poki) window.poki.milestone("entry", "attack-hint", touchLayout.matches ? "touch" : "desktop");
+    }
+    lesson = name;
+    lessonAge = 0;
+    const touch = touchLayout.matches;
+    const caption = T((touch && entry[2]) || entry[1]);
+    const keys = touch ? "" : entry[0];
+    hud.coach(name, keys, caption, touch);
+    coach.textContent = keys + " " + caption;
+    coach.hidden = false;
+    if (!shown[name]) {
+      shown[name] = true;
+      if (window.poki) window.poki.milestone("tutorial", name, "shown");
+    }
+  }
+  touchLayout.addEventListener("change", () => {
+    const previous = lesson;
+    hideLesson();
+    if (previous && (previous !== "camera" || !touchLayout.matches)) showLesson(previous);
+  });
+
+  function teach(dt) {
+    runTime += dt;
+    breakTime -= dt;
+    lessonAge += dt;
+    scanTime -= dt;
+    if (scanTime <= 0 && ((!attempted.climb && !shown.climb) || (!learned.air && !shown.air))) {
+      scanTime = .4;
+      const wall = nearestWall();
+      nearWall = !!wall && Math.abs(wall.x-player.x) < wall.w/2+5 && Math.abs(wall.z-player.z) < wall.d/2+5;
+      nearFlyer = false;
+      for (const e of enemies.pool) {
+        if (e.active && e.spec.fly && e.y < 7 && Math.hypot(e.x-player.x, e.z-player.z) < 9) {
+          nearFlyer = true;
+          break;
+        }
+      }
+    }
+    // Keep the two essential controls visible until input. Later tips are short.
+    if (lesson) {
+      if (lesson === "move" || lesson === "attack") return;
+      if (lessonAge > (lesson === "jump" ? 5 : 3.2) || (lesson === "dive" && (player.grounded || player.vy <= -14)) ||
+          (lesson === "power" && !pendingPowers) ||
+          ((lesson === "roll" || lesson === "spin" || lesson === "beam") && activeSuper !== lesson) ||
+          (lesson === "approach" && runHit)) hideLesson(1.5);
+      else if (!activeSuper || lesson === activeSuper) return;
+    }
+    if (activeSuper) {
+      if (lesson && lesson !== activeSuper) hideLesson();
+      if (!shown[activeSuper]) showLesson(activeSuper);
+      return;
+    }
+    if (breakTime > 0) return;
+    if (!moveStarted && !attempted.move) showLesson("move");
+    else if (!runPressed && !attempted.attack && runTime > .7) showLesson("attack");
+    else if (runPressed && !runHit && !shown.approach) showLesson("approach");
+    else if (pendingPowers && !shown.power && (unusedPower >= 5 || (touchLayout.matches && innerHeight <= 460 && unusedPower >= 1))) showLesson("power");
+    else if (!missionTransitioning && currentMission.idle > 2 && guideTarget && guideKind &&
+             guideKind !== "approach" && !shown[guideKind]) showLesson(guideKind);
+
+    else if (nearFlyer && !learned.air && !shown.air && player.grounded) showLesson("air");
+    else if (player.standingBuilding && player.grounded && !learned.roof && !shown.roof) showLesson("roof");
+    else if (nearWall && !attempted.climb && !shown.climb && player.grounded) showLesson("climb");
+    else if (runTime > 5 && !attempted.jump && !shown.jump && player.grounded) showLesson("jump");
+    else if (runTime > 8 && !learned.hold && !attempted.combo && !shown.hold && runHit) showLesson("hold");
+    else if (runTime > 15 && !touchLayout.matches && !attempted.camera && !shown.camera) showLesson("camera");
+  }
+
+  function nearestObjective(kind) {
+    let target = null, best = Infinity;
+    for (const prop of world.activeProps) {
+      if (prop.destroyed || !(kind === "fuel" ? prop.kind === "fuel" : prop.toy)) continue;
+      const distance = Math.hypot(prop.x-player.x, prop.z-player.z);
+      if (distance < best) { best = distance; target = prop; }
+    }
+    return target;
+  }
+
   function updateGuidance(dt) {
-    if (document.hidden || !document.hasFocus() || promoRecording) {
+    if (document.hidden || (!document.hasFocus() && firstInteracted) || promoRecording) {
+      hideLesson();
       hud.hideGuide();
       return;
     }
     if (window.poki) window.poki.checkFollowup();
-    if (!firstInteracted) idleSeconds += dt;
-    if (runMoved && !runPressed) movingSeconds += dt;
-    if (pendingPowers && unusedPower < 10) {
+    teach(dt);
+    if (pendingPowers && unusedPower < 5) {
       unusedPower += dt;
-      if (unusedPower >= 10) {
+      if (unusedPower >= 5) {
         evolution.classList.add("reminder");
         pulsePill(evolution);
+      }
+    }
+    if (currentMission.type === "roll" && !missionTransitioning && !activeSuper && !currentMission.granted) {
+      // Allow a short lead-in if the previous stage ended mid-super.
+      currentMission.chargeDelay -= dt;
+      if (currentMission.chargeDelay <= 0) {
+        addSuperCharge(100);
       }
     }
     if (missionTransitioning) {
@@ -885,41 +1034,46 @@
         stageEvent("stalled-10s");
       }
     }
-    const cars = !missionTransitioning && currentMission.type === "cars" && currentMission.idle >= 8;
-    const missed = runPressed && !runHit;
-    const showHold = !runPressed && (movingSeconds >= 3 || (!touchLayout.matches && !firstInteracted && idleSeconds >= 2));
-    if (!cars && !missed && !showHold) {
-      hud.hideGuide();
-      return;
-    }
-    if (guidingCars !== cars) {
+    const type = currentMission.type;
+    const kind = !missionTransitioning && (type === "cars" || type === "fuel" || type === "bowled")
+      ? type : runPressed && !runHit ? "approach" : "";
+    if (kind !== guideKind) {
+      guideKind = kind;
+      guideTarget = null;
       nextScan = 0;
-      guidingCars = cars;
     }
+    if (!kind) { hud.hideGuide(); return; }
     nextScan -= dt;
-    if (nextScan <= 0 || guideTarget?.flattened || guideTarget?.alive === false) {
-      nextScan = 0.4;
-      guideTarget = cars ? trafficTarget() : nearestWall();
-      if (cars && !currentMission.guided) {
+    if (nextScan <= 0 || guideTarget?.flattened || guideTarget?.destroyed || guideTarget?.alive === false) {
+      nextScan = .4;
+      guideTarget = kind === "cars" ? trafficTarget() : kind === "approach" ? nearestWall() : nearestObjective(kind);
+      if (kind === "cars" && !currentMission.guided) {
         currentMission.guided = true;
-        stageEvent(guideTarget && guideTarget !== road && Math.hypot(guideTarget.x - player.x, guideTarget.z - player.z) < 32
+        stageEvent(guideTarget && guideTarget !== road && Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z)<32
           ? "traffic-near" : "traffic-far");
       }
     }
-    if (pendingPowers || !guideTarget) { hud.hideGuide(); return; }
-    if (cars && !currentMission.markerShown) {
+    if (!guideTarget) {
+      if (kind !== "approach" && !currentMission.noTarget) {
+        currentMission.noTarget = true;
+        stageEvent("no-nearby-target");
+      }
+      hud.hideGuide();
+      return;
+    }
+    if (kind !== "approach" && !currentMission.markerShown) {
       currentMission.markerShown = true;
       stageEvent("marker-shown");
     }
-
-    if (!cars && showHold && !currentMission.pulsed) {
-      currentMission.pulsed = true;
-      if (touchLayout.matches) pulsePill(btnPunch);
-      if (window.poki) window.poki.milestone("entry", "attack-hint", touchLayout.matches ? "touch" : "desktop");
+    if (pendingPowers && kind !== "approach" && !currentMission.withPower) {
+      currentMission.withPower = true;
+      stageEvent("marker-with-power");
     }
+    // Pin the cue to the actual goal when the camera can see it.
+    const pin = guideTarget !== road && kind !== "approach";
+    if (pin) projVec.set(guideTarget.x, (guideTarget.y || 0) + 2, guideTarget.z).project(camera);
     const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
-    const hint = cars ? "🚗" : missed ? approachHint : touchLayout.matches ? holdHint : clickHint;
-    hud.guide(angle, hint, cars);
+    hud.guide(angle, kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", pendingPowers > 0, pin ? projVec : null);
   }
 
   let moveStarted = false;
@@ -927,8 +1081,12 @@
   let moveOriginZ = 0;
 
   function recordMove(source) {
-    if (moveStarted || isPaused || player.dead) return;
+    if (isPaused || player.dead) return;
+    if (lesson === "approach" || lesson === "beam" || lesson === "roll") respond(lesson);
+    if (moveStarted) return;
     moveStarted = true;
+    respond("move");
+    skill("move");
     moveOriginX = player.x;
     moveOriginZ = player.z;
     if (window.poki) window.poki.movePressed(source);
@@ -973,13 +1131,14 @@
     wavePreview();
     unusedPower = 0;
     evolution.classList.remove("reminder");
-    if (window.poki) window.poki.selectedPower();
+    respond("power");
+    if (window.poki) window.poki.selectedPower(powerNames[index]);
     pendingPowers--;
     if (pendingPowers) updatePowerLabels();
     evolution.hidden = pendingPowers === 0;
     const label = powerButtons[index].textContent;
     spawnComicPopup(player.x, player.y + 5, player.z, label + " ×" + powers[index], "big");
-    if (window.poki) window.poki.milestone("evolution", ["jab", "tail", "super"][index], "chosen");
+    if (window.poki) window.poki.milestone("evolution", powerNames[index], "chosen");
   }
 
   powerButtons.forEach((button, index) => {
@@ -992,7 +1151,7 @@
     { type: "enemies", icon: "👾", key: "K.O. {0} Enemies", baseTarget: 6, step: 2 },
     { type: "fuel", icon: "⛽", key: "Detonate {0} Fuel Tanks", baseTarget: 4, step: 2 },
     { type: "bowled", icon: "💥", key: "Bowl Over {0} Targets", baseTarget: 2, step: 1 },
-    { type: "roll", icon: "🌀", key: "Flatten {0} in One Roll", baseTarget: 3, step: 0 },
+    { type: "roll", icon: "🌀", key: "Flatten {0} in One Roll", baseTarget: 2, step: 0 },
     { type: "landmarks", icon: "🍔", key: "Smash {0} Landmarks", baseTarget: 4, step: 2 },
   ];
   let missionIdx = 0;
@@ -1007,16 +1166,16 @@
     const template = opening[missionIdx] || MISSION_POOL[index % MISSION_POOL.length];
     missionIdx++;
     currentMission = {
-      idle: 0,
+      idle: 0, chargeDelay: 1.5,
       type: template.type,
       icon: template.icon,
       key: template.key,
-      target: missionIdx === 4 && document.body.dataset.carGoal === "5"
-        ? 5 : template.baseTarget + round * (template.step || 0),
+      target: missionIdx === 4 ? 5 : template.baseTarget + round * (template.step || 0),
       count: 0,
     };
     stageEvent("started");
-    if (missionIdx === 4) stageEvent(currentMission.target === 5 ? "goal-five" : "goal-ten");
+    if (missionIdx === 4) stageEvent("goal-five");
+    if (template.type === "roll") stageEvent("goal-two");
     nextScan = 0;
     guideTarget = null;
     missionPill.style.background = "";
@@ -1035,10 +1194,11 @@
   function progressMission(type, amount = 1) {
     if (!currentMission || missionTransitioning || currentMission.type !== type) return;
     if (!currentMission.count) stageEvent("first-progress");
-    if (currentMission.idle >= 8 && type === "cars") {
+    if (currentMission.idle >= 10 && type === "cars") {
       stageEvent("resumed");
       nextScan = 0;
     }
+    respond(type);
     currentMission.idle = 0;
     currentMission.count = Math.min(currentMission.target, currentMission.count + amount);
     updateMissionHUD();
@@ -1063,6 +1223,7 @@
   // --- Explosive Fuel Chain Reaction ---
   function detonateFuelChain(fx, fy, fz, depth = 0) {
     if (depth > 3) return;
+    skill("fuel", depth > 0);
     audio.playFuelBoom();
     camShake = Math.max(camShake, 1.05);
     spawnShockwave(fx, 0.35, fz, 12.5, 0xf97316);
@@ -1165,6 +1326,7 @@
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
+      hideLesson();
       hud.hideGuide();
       if (window.poki) window.poki.runEnded();
       evolution.hidden = true;
@@ -1174,7 +1336,7 @@
       player.climbBuilding = null;
       combo = 0;
       comboPill.hidden = true;
-      if (window.poki) window.poki.setPaused(true);
+      if (window.poki) window.poki.setPaused(true, "death");
     }
   }
 
@@ -1206,6 +1368,7 @@
     retrySeconds = 0;
     retryBtn.dataset.tip = T(!runPressed ? "Hold to smash" : !runHit ? "Get closer" : !runMoved ? "Move & Climb" : "Dodge rockets");
     showRunCard(gameoverOverlay);
+    retryBtn.focus({ preventScroll: true });
   }
 
   let isPaused = false;
@@ -1213,6 +1376,7 @@
   function pauseGame() {
     if (isPaused || player.dead) return;
     isPaused = true;
+    hideLesson();
     hud.hideGuide();
     evolution.hidden = true;
     showRunCard(pauseOverlay);
@@ -1239,7 +1403,8 @@
       else window.poki.retry(retrySeconds);
     }
     runPressed = runHit = runMoved = titanWon = false;
-    movingSeconds = idleSeconds = nextScan = 0;
+    runTime = heldTime = breakTime = nextScan = 0;
+    hideLesson();
     guideTarget = null;
     hud.hideGuide();
     moveStarted = false;
@@ -1251,6 +1416,7 @@
     evolution.hidden = true;
     startNextMission();
     gameoverOverlay.hidden = true;
+    canvas.focus({ preventScroll: true });
     pauseOverlay.hidden = true;
     isPaused = false;
     clearActiveInputs();
@@ -1563,6 +1729,7 @@
     if (!wasDown) {
       if (player.dead || isPaused) keys[code] = false;
       if (player.dead && !gameoverOverlay.hidden) {
+        if (code === "Enter") e.preventDefault();
         if (code === "Space" || code === "Enter") retryGame();
         return;
       }
@@ -1599,6 +1766,7 @@
     registerFirstInput();
     if (e.button === 2) {
       draggingCam = true;
+      recordOrbit(0);
       lastMouseX = e.clientX;
     } else if (e.button === 0 && e.pointerType === "mouse") {
       canvas.setPointerCapture(e.pointerId);
@@ -1611,6 +1779,7 @@
     if (!draggingCam) return;
     const dx = e.clientX - lastMouseX;
     lastMouseX = e.clientX;
+    recordOrbit(dx * .007);
     camYaw -= dx * 0.007;
   });
 
@@ -1757,8 +1926,12 @@
 
   function triggerJump() {
     if (isPaused || player.dead || activeSuper === "roll" || activeSuper === "spin") return;
+    respond("jump");
+    skill("jump");
+    if (player.standingBuilding && player.grounded) { respond("roof"); skill("roof"); }
     if (window.poki) window.poki.milestone("controls", "jump", "pressed");
     if (player.climbing) {
+      skill("jump", true);
       // Kick off the wall upward (or vault onto the roof if near the top!)
       const b = player.climbBuilding;
       const topY = b ? world.getBuildingTopY(b) : player.y;
@@ -1780,6 +1953,10 @@
 
     if (player.grounded) {
       player.grounded = false;
+      skill("jump", true);
+      if (!shown.dive && !attempted.dive && activeRide !== "jetpack" && !lesson && !activeSuper && !promoRecording) {
+        showLesson("dive");
+      }
       const jumpMult = activeRide === "skateboard" ? 1.32 : activeRide === "pogo" ? 1.45 : 1.0;
       player.vy = 22.5 * jumpMult;
       player.airbornePeakY = player.y;
@@ -1796,6 +1973,8 @@
     } else if (activeRide !== "jetpack" && player.vy > -14) {
       // Mid-air stomp dive! Press Jump again in mid-air to SLAM straight down!
       player.vy = -34;
+      respond("dive");
+      skill("dive");
       player.stompQueued = true;
       player.squashY = 1.35;
       player.squashXZ = 0.75;
@@ -1807,6 +1986,7 @@
     player.climbing = false;
     player.climbBuilding = null;
     player.y = topY + 0.3;
+    skill("climb", true);
     // Nudge inward onto the roof so Godzilla lands squarely on top!
     player.x -= player.climbNormalX * 2.4;
     player.z -= player.climbNormalZ * 2.4;
@@ -1820,12 +2000,22 @@
   function pressAttack(source) {
     if (player.dead || isPaused) return;
     runPressed = true;
+    respond("attack");
+    if (guideKind && guideKind !== "approach") respond(guideKind);
+    if (lesson === "hold") hideLesson(.65);
+    skill("attack");
+    skill("hold");
     if (window.poki) window.poki.attackPressed(source);
     triggerPunch();
   }
 
   function attackHit(target) {
     if (promoRecording || !runPressed || player.dead) return;
+    skill("attack", true);
+    respond("approach");
+    if (player.whipTimer > 0) skill("combo", true);
+    else if (player.climbing) skill("wall-hit", true);
+    else if (!player.grounded) skill("air", true);
     if (window.poki) window.poki.attackHit(target);
     if (runHit) return;
     runHit = true;
@@ -1874,6 +2064,8 @@
     // The normal finisher stays on the ground. Keep wall and air punches
     // available, saving a primed whip for the next grounded attack.
     if (player.jabs === 2 && player.grounded && !player.climbing && !activeSuper) {
+      skill("combo");
+      respond("hold");
       player.jabs = 0;
       player.punchSide = 1;
       player.punchTimer = 0;
@@ -1886,6 +2078,8 @@
       return;
     }
     if (runPressed && !promoRecording && !jabRecorded) recordJab();
+    if (player.climbing) skill("wall-hit");
+    else if (!player.grounded) { skill("air"); respond("air"); }
     assistPunch();
     player.jabs = Math.min(2, player.jabs + 1);
     player.punchCooldown = combo >= 10 ? 0.17 : 0.24;
@@ -2062,9 +2256,10 @@
     }
   }
 
-  function smashCarWithJuice(car, melee = false) {
+  function smashCarWithJuice(car, melee = false, source = "") {
     if (!world.smashCar(car)) return;
     if (melee) attackHit("car");
+    else if (source) skill(source, true);
     audio.playCarSmash();
     addScore(50, true);
     addSuperCharge(6);
@@ -2077,9 +2272,10 @@
     spawnDustPuffs(car.x, 0.8, car.z, 6, 1.0, 1.6, 0xfed7aa);
   }
 
-  function smashTreeWithJuice(tree, melee = false) {
+  function smashTreeWithJuice(tree, melee = false, source = "") {
     if (!world.destroyTree(tree)) return;
     if (melee) attackHit("tree");
+    else if (source) skill(source, true);
     audio.playTreeSnap();
     addScore(25, true);
     reportDestructionThreat(5);
@@ -2087,9 +2283,10 @@
     spawnDebrisBurst(tree.x, 2.2, tree.z, 12, [0x22c55e, 0x4ade80, 0x15803d, 0x92400e], 1.1, 11, [0.35, 0.75]);
   }
 
-  function smashPropWithJuice(prop, melee = false) {
+  function smashPropWithJuice(prop, melee = false, source = "") {
     if (!world.destroyProp(prop)) return;
     if (melee) attackHit("prop");
+    else if (source) skill(source, true);
     if (prop.kind === "fuel") {
       addScore(prop.points, true);
       addSuperCharge(12);
@@ -2154,6 +2351,7 @@
 
   function launchDistrictToy(prop, dirX, dirZ) {
     if (!world.destroyProp(prop)) return;
+    skill("bowled");
     const toy = districtToyPool[toyCursor];
     toyCursor = (toyCursor + 1) % districtToyPool.length;
     if (toy.mesh) toy.mesh.visible = false;
@@ -2176,6 +2374,7 @@
   function rewardStunt(kind, x, y, z) {
     addScore(kind === "goals" ? 750 : 300, true);
     addSuperCharge(kind === "goals" ? 20 : 10);
+    if (kind === "bowled") skill("bowled", true);
     progressMission(kind);
     spawnShockwave(x, y, z, 4, 0xfef08a);
     audio.playStep(true);
@@ -2245,9 +2444,11 @@
       // Collapse the stack through the usual destruction path, spreading the work over frames.
       const result = world.destroyBuildingLayer(building, 0);
       if (result) {
+        skill("roll", true);
         onLayerDestroyed(result, false, true);
         if (result.flattenedNow) {
           rollFlattened++;
+          if (window.poki) window.poki.milestone("roll", "flattened", rollFlattened === 1 ? "one" : "multiple");
           if (currentMission?.type === "roll" && !missionTransitioning) {
             if (rollFlattened >= currentMission.target) progressMission("roll", 1);
             else {
@@ -2265,17 +2466,17 @@
     atomicTickTimer -= dt;
     if (atomicTickTimer > 0) return;
     atomicTickTimer = 0.07;
-    smashMountain(player.x, player.y + 1, player.z, 3, 2);
+    if (smashMountain(player.x, player.y + 1, player.z, 3, 2)) skill("roll", true);
     for (const car of world.cars) {
-      if (car.alive && Math.hypot(car.x - player.x, car.z - player.z, car.mesh.position.y - player.y) < 4) smashCarWithJuice(car);
+      if (car.alive && Math.hypot(car.x - player.x, car.z - player.z, car.mesh.position.y - player.y) < 4) smashCarWithJuice(car, false, "roll");
     }
     for (const tree of world.activeTrees) {
-      if (!tree.destroyed && player.y < 5 && Math.hypot(tree.x - player.x, tree.z - player.z) < 3 + tree.radius) smashTreeWithJuice(tree);
+      if (!tree.destroyed && player.y < 5 && Math.hypot(tree.x - player.x, tree.z - player.z) < 3 + tree.radius) smashTreeWithJuice(tree, false, "roll");
     }
     for (const prop of world.activeProps) {
-      if (!prop.destroyed && Math.abs(prop.y - player.y) < 4 && Math.hypot(prop.x - player.x, prop.z - player.z) < 3 + prop.radius) smashPropWithJuice(prop);
+      if (!prop.destroyed && Math.abs(prop.y - player.y) < 4 && Math.hypot(prop.x - player.x, prop.z - player.z) < 3 + prop.radius) smashPropWithJuice(prop, false, "roll");
     }
-    enemies.forEachSphereHit(player.x, player.y + 2, player.z, 3.4, 4, onSuperEnemyHit);
+    enemies.forEachSphereHit(player.x, player.y + 2, player.z, 3.4, 4, superContact);
     spawnDustPuffs(player.x, player.y + 0.25, player.z, 4, 2, 3, 0xcbd5e1);
   }
 
@@ -2301,9 +2502,9 @@
     const reach = slam ? 13 : whipRadius(powers[1]);
     const height = y + (slam ? 0.5 : 1.5);
     const color = slam ? 0x22d3ee : 0xa3e635;
-    smashMountain(x, height, z, reach, slam ? 3 : 1.7, slam);
+    if (smashMountain(x, height, z, reach, slam ? 3 : 1.7, slam) && slam) skill("spin", true);
     if (slam) {
-      enemies.forEachSphereHit(x, height, z, reach, 9, onSuperEnemyHit);
+      enemies.forEachSphereHit(x, height, z, reach, 9, superContact);
     } else {
       // A zero aim vector requests an outward launch from the hit center.
       if (enemies.launchEnemiesInSphere(x, height, z, reach, 3, 0, 0, onSuperEnemyHit)) attackHit("enemy");
@@ -2324,16 +2525,17 @@
       }
       if (nearest < 0) continue;
       const result = world.destroyBuildingLayer(b, nearest);
+      if (result && slam) skill("spin", true);
       if (result && !slam) attackHit("building");
       if (result) onLayerDestroyed(result, slam, true);
     }
     for (const car of world.cars) {
       if (car.alive && Math.abs(car.mesh.position.y - height) < 3.5 &&
-          Math.hypot(car.x - x, car.z - z) <= reach + car.radius) smashCarWithJuice(car, !slam);
+          Math.hypot(car.x - x, car.z - z) <= reach + car.radius) smashCarWithJuice(car, !slam, slam ? "spin" : "");
     }
     if (y < 4.5) {
       for (const tree of world.activeTrees) {
-        if (!tree.destroyed && Math.hypot(tree.x - x, tree.z - z) <= reach + tree.radius) smashTreeWithJuice(tree, !slam);
+        if (!tree.destroyed && Math.hypot(tree.x - x, tree.z - z) <= reach + tree.radius) smashTreeWithJuice(tree, !slam, slam ? "spin" : "");
       }
     }
     for (const prop of world.activeProps) {
@@ -2345,7 +2547,7 @@
       if (prop.toy) {
         launchDistrictToy(prop, dx / (distance || 1), dz / (distance || 1));
       } else if (slam || prop.kind !== "bridge") {
-        smashPropWithJuice(prop, !slam);
+        smashPropWithJuice(prop, !slam, slam ? "spin" : "");
       }
     }
 
@@ -2372,8 +2574,21 @@
     fovKick = Math.max(fovKick, 10);
   }
 
+  function superContact(result) {
+    if (activeSuper) skill(activeSuper, true);
+    onSuperEnemyHit(result);
+  }
+
   function onSuperEnemyHit(result) {
     handleEnemyHitResult(result, false);
+  }
+
+  function recordOrbit(amount) {
+    if (learned.camera) return;
+    skill("camera");
+    respond("camera");
+    orbit += Math.abs(amount);
+    if (orbit >= .12) skill("camera", true);
   }
 
   function updatePlayer(dt) {
@@ -2389,15 +2604,26 @@
     if (player.roarTimer > 0) player.roarTimer -= dt;
 
     // Camera yaw controls (Q / E)
+    if (keys.KeyQ || keys.KeyE) recordOrbit(keys.KeyQ && keys.KeyE ? 0 : 2.2 * dt);
     if (keys.KeyQ) camYaw += 2.2 * dt;
     if (keys.KeyE) camYaw -= 2.2 * dt;
 
     const { ix, iz, mag } = getMoveInput();
     if (moveStarted && !runMoved && mag > 0.12 && Math.hypot(player.x - moveOriginX, player.z - moveOriginZ) >= 1) {
       runMoved = true;
+      skill("move", true);
       if (window.poki) window.poki.moved();
     }
-    if (mouseAttack !== null || touchAttack !== null || keys.KeyJ || keys.KeyF || keys.Enter) triggerPunch();
+    if (mouseAttack !== null || touchAttack !== null || keys.KeyJ || keys.KeyF || keys.Enter) {
+      heldTime += dt;
+      if (heldTime >= .35) { skill("hold", true); respond("hold"); }
+      triggerPunch();
+    } else heldTime = 0;
+    if (mag > .12 && (activeSuper === "roll" || activeSuper === "beam")) {
+      // A direction held before activation is not a response to the steering cue.
+      if (lesson === activeSuper && lessonAge > .75) hideLesson(.5);
+      if (window.poki) window.poki.steered(activeSuper);
+    }
     // Camera-relative world movement direction
     // Camera looks toward (-sin(camYaw), -cos(camYaw))
     const forwardX = -Math.sin(camYaw);
@@ -2433,7 +2659,7 @@
       }
       if (before < SPIN_AIR_TIME / 2 && spinElapsed >= SPIN_AIR_TIME / 2) {
         audio.playPunchSwing();
-        enemies.forEachSphereHit(player.x, player.y + 1.6, player.z, 5.8, 4, onSuperEnemyHit);
+        enemies.forEachSphereHit(player.x, player.y + 1.6, player.z, 5.8, 4, superContact);
       }
     }
 
@@ -2625,6 +2851,8 @@
         // Attach to climb on ANY ride (wall-riding a skyscraper on a skateboard/bulldozer/pogo is ridiculous fun!)
         const pushingIntoWall = wishX * (-nx) + wishZ * (-nz) > 0.35;
         if (activeSuper !== "spin" && pushingIntoWall && topY > 2.5) {
+          respond("climb");
+          skill("climb");
           if (window.poki) window.poki.milestone("controls", "wall", "climbed");
           player.climbing = true;
           player.climbBuilding = b;
@@ -2663,7 +2891,7 @@
         player.squashXZ = 1.36;
         const fallHeight = player.airbornePeakY - player.y;
         if (!supportBuilding && !bridgeSample && (player.stompQueued || fallHeight > 1.2)) {
-          smashMountain(player.x, supportY, player.z, 1.2, 0.2, true);
+          if (smashMountain(player.x, supportY, player.z, 1.2, 0.2, true) && player.stompQueued) skill("dive", true);
         }
 
         // ROOFTOP STOMP!! Destroy top layer of the building we landed on!
@@ -2671,6 +2899,8 @@
           const topIdx = supportBuilding.layers.length - 1;
           const res = world.destroyBuildingLayer(supportBuilding, topIdx);
           if (res) {
+            skill("roof", true);
+            if (player.stompQueued) skill("dive", true);
             onLayerDestroyed(res, true);
             enemies.launchEnemiesInSphere(
               player.x, player.y + 0.5, player.z, 6, 4,
@@ -2689,6 +2919,7 @@
           const pogoLand = activeRide === "pogo";
           if (bridgeSample && (player.stompQueued || fallHeight > 3.5 || pogoLand)) {
             smashPropWithJuice(bridgeSample.prop);
+            if (player.stompQueued && bridgeSample.prop.destroyed) skill("dive", true);
           } else if (inLake) {
             spawnWaterSplash(player.x, player.y, player.z, true);
           } else {
@@ -3590,6 +3821,15 @@
         startNextMission();
         dbgPanel.hidden = true;
       });
+      let lessonStage = 6;
+      wireDbg("dbg-lesson", () => {
+        if (player.dead || isPaused) return;
+        registerFirstInput();
+        missionIdx = lessonStage;
+        lessonStage = lessonStage === 8 ? 6 : lessonStage + 1;
+        startNextMission();
+        dbgPanel.hidden = true;
+      });
       wireDbg("dbg-crowded", () => {
         spawnCrowdedEnemies();
         setFpsOverlayVisible(true);
@@ -4055,7 +4295,7 @@
         const bz = Math.cos(player.facing);
         const beamLen = 28;
         for (let distance = 3; distance <= beamLen; distance += 3) {
-          if (smashMountain(player.x + bx * distance, player.y + 2, player.z + bz * distance, 2.2, 1.8)) break;
+          if (smashMountain(player.x + bx * distance, player.y + 2, player.z + bz * distance, 2.2, 1.8)) { skill("beam", true); break; }
         }
         // Slice buildings in beam path
         for (let i = 0; i < world.activeBuildings.length; i++) {
@@ -4068,7 +4308,7 @@
             const perp = Math.abs(rx * -bz + rz * bx);
             if (perp < Math.max(b.w, b.d) * 0.5 + 2.2) {
               const res = world.destroyBuildingLayer(b, 0);
-              if (res) onLayerDestroyed(res, false, true);
+              if (res) { skill("beam", true); onLayerDestroyed(res, false, true); }
             }
           }
         }
@@ -4079,7 +4319,7 @@
           const rx = c.x - player.x;
           const rz = c.z - player.z;
           const along = rx * bx + rz * bz;
-          if (along > 0 && along < beamLen && Math.abs(rx * -bz + rz * bx) < 3.2) smashCarWithJuice(c);
+          if (along > 0 && along < beamLen && Math.abs(rx * -bz + rz * bx) < 3.2) smashCarWithJuice(c, false, "beam");
         }
         for (let i = 0; i < world.activeProps.length; i++) {
           const pr = world.activeProps[i];
@@ -4087,10 +4327,10 @@
           const rx = pr.x - player.x;
           const rz = pr.z - player.z;
           const along = rx * bx + rz * bz;
-          if (along > 0 && along < beamLen && Math.abs(rx * -bz + rz * bx) < pr.radius + 2.4) smashPropWithJuice(pr);
+          if (along > 0 && along < beamLen && Math.abs(rx * -bz + rz * bx) < pr.radius + 2.4) smashPropWithJuice(pr, false, "beam");
         }
         // Roast enemies in beam path!
-        enemies.forEachBeamHit(player.x, player.z, bx, bz, beamLen, 3, 3, onSuperEnemyHit);
+        enemies.forEachBeamHit(player.x, player.z, bx, bz, beamLen, 3, 3, superContact);
       }
     } else if (zilla.beamGroup.visible) {
       zilla.beamGroup.visible = false;
@@ -4174,6 +4414,7 @@
   };
 
   canvas.tabIndex = -1;
+  if (document.hasFocus() && document.activeElement === document.body) canvas.focus({ preventScroll: true });
   touchLayout.addEventListener("change", () => {
     if (!missionTransitioning) updateMissionHUD();
   });
