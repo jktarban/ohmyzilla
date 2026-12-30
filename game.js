@@ -1317,12 +1317,12 @@
       type: template.type,
       icon: template.icon,
       key: template.key,
-      target: template.type === "cars" ? Math.min(10, 5 + 2 * round) :
+      target: template.type === "cars" ? round === 0 ? 3 : Math.min(10, 5 + 2 * round) :
         template.baseTarget + Math.min(2, round) * (template.step || 0),
       count: 0,
     };
     stageEvent("started");
-    if (missionIdx === 4) stageEvent("goal-five");
+    if (missionIdx === 4) stageEvent("goal-three");
     if (template.type === "roll") stageEvent("goal-two");
     nextScan = 0;
     guideTarget = null;
