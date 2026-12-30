@@ -1077,9 +1077,19 @@ body {
   touch-action: manipulation;
 }
 
-#game:has(#evolution:not([hidden])) #return-city:not([hidden]) {
-  bottom: auto;
-  top: 32%;
+/* The return control stays stationary when a reward arrives. */
+@media (orientation: landscape) {
+  #game:has(#return-city:not([hidden])) #evolution:not([hidden]) {
+    left: 23%;
+    width: min(23vw, 195px);
+    bottom: max(110px, 25vh);
+  }
+}
+@media (orientation: portrait) {
+  #game:has(#return-city:not([hidden])) #evolution:not([hidden]) {
+    bottom: max(222px, calc(21vh + 57px));
+    width: min(42vw, 172px);
+  }
 }
 #return-city:active { box-shadow: 0 1px #111827; }
 @media (orientation: portrait) {
