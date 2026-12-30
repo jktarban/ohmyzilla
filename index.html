@@ -116,9 +116,12 @@
             <strong data-stat="wave">1</strong>
           </div>
         </div>
-        <button id="retry-btn" class="retry-btn" type="button">
-          <span data-localize>RETRY</span>
-        </button>
+        <div class="pause-actions">
+          <button id="retry-btn" class="retry-btn" type="button">
+            <span data-localize>RETRY</span> <span id="retry-count"></span>
+          </button>
+          <button id="auto-retry" class="retry-btn" type="button" aria-pressed="true"></button>
+        </div>
       </div>
     </section>
 
@@ -201,6 +204,7 @@
         <button id="dbg-ride" class="dbg-btn" type="button">🛹 Cycle Ride</button>
         <button id="dbg-traffic" class="dbg-btn" type="button">Traffic mission</button>
         <button id="dbg-lesson" class="dbg-btn" type="button">Cycle fuel / bowl / roll</button>
+        <button id="dbg-ko" class="dbg-btn" type="button">Test K.O.</button>
         <button id="dbg-power" class="dbg-btn" type="button">Choose power</button>
         <button id="dbg-super" class="dbg-btn" type="button">☢️ Random Super</button>
         <button id="dbg-bait" class="dbg-btn" type="button">Set Up Boss Charge</button>

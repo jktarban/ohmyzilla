@@ -200,11 +200,16 @@ window.createRunCard = function (sprite, begin, density) {
     rect(ctx, 9, 7, width - 18, 57, 15, gradient(ctx, 7, 57, orange ? "#ffcb63" : "#70fa91", orange ? "#ff852b" : "#22d879"));
     rect(ctx, 19, 10, width - 40, 5, 3, "#ffffff94");
     const caption = button.textContent.trim();
-    if (count === 1) {
-      const shortcut = touch.matches ? "" : "    " + window.tr("SPACE") + " / ↵";
-      text(ctx, caption + shortcut, width / 2, 27, 27, width - 48, "white", 4);
-      text(ctx, button.dataset.tip || "", width / 2, 52, 19, width - 42, ink);
+    if (!paused) {
+      const enabled = button.getAttribute("aria-pressed") === "true";
+      mesh.userData.caption = caption;
       mesh.userData.button = button;
+      text(ctx, caption, width/2, 28, 24, width-35, "white", 4);
+      if (index === 0) text(ctx, button.dataset.tip, width/2, 52, 16, width-31, ink);
+      else {
+        rect(ctx, 72, 43, 57, 18, 9, enabled ? "#00885c" : "#48536b", 3);
+        rect(ctx, enabled ? 112 : 75, 45, 14, 14, 7, cream);
+      }
       return;
     }
     const size = 25;
@@ -308,15 +313,19 @@ window.createRunCard = function (sprite, begin, density) {
       const bounce = pop((t - 0.18 - i * 0.07) / 0.26);
       place(stats[i], i % 2 ? 102 : -102, i < 2 ? 234 : 316, bounce);
     }
-    actions[1].visible = paused;
-    for (let i = 0; i < (paused ? 2 : 1); i++) {
+
+    for (let i = 0; i < 2; i++) {
       const mesh = actions[i];
       const button = mesh.userData.button;
+      if (!paused && mesh.userData.caption !== button.textContent.trim()) {
+        drawAction(actions[0], actions[0].userData.button, 2, 0);
+        drawAction(actions[1], actions[1].userData.button, 2, 1);
+      }
       const active = pressed === button;
       const focus = hovered === button || document.activeElement === button;
       const pulse = i === 0 ? 0.018 * Math.sin(t * 3.6) : 0;
       const scale = active ? 0.95 : focus ? 1.035 : 1 + pulse;
-      place(mesh, paused ? (i ? 102 : -102) : 0, active ? 405 : 401, scale * pop((t - 0.3) / 0.3));
+      place(mesh, i ? 102 : -102, active ? 405 : 401, scale * pop((t - 0.3) / 0.3));
     }
     for (let i = 0; i < stars.length; i++) {
       const phase = i * Math.PI * 2 / 3 + t * 1.65;

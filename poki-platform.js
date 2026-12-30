@@ -223,6 +223,10 @@ class PokiPlatform {
       this.offerStalled = true;
       this.milestone("power", "first-offer", "open-10s");
     }
+    if (this.autoAt !== undefined && this.activeMs() - this.autoAt >= 30000) {
+      this.autoAt = undefined;
+      this.milestone("survival", "auto-retry", "played-30s");
+    }
     if (this.retryAt !== undefined && this.activeMs() - this.retryAt >= 30000) {
       this.retryAt = undefined;
       this.milestone("survival", "first-retry", "played-30s");
@@ -232,8 +236,13 @@ class PokiPlatform {
   runEnded() {
     this.offerAction("pending-at-end");
     this.checkFollowup();
-    this.offerAt = this.retryAt = undefined;
+    this.offerAt = this.retryAt = this.autoAt = undefined;
     this.awaitHit = false;
+  }
+
+  autoResumed() {
+    this.milestone("survival", "auto-retry", "input");
+    this.autoAt = this.activeMs();
   }
 
   retry(elapsed) {

@@ -1230,6 +1230,7 @@
 
   function recordMove(source) {
     if (isPaused || player.dead) return;
+    resumeAutomaticRun();
     if (lesson === "approach" || lesson === "beam" || lesson === "roll") respond(lesson);
     if (moveStarted) return;
     moveStarted = true;
@@ -1553,6 +1554,30 @@
     overlay.hidden = false;
   }
 
+  const autoRetry = document.getElementById("auto-retry");
+  const retryCount = document.getElementById("retry-count");
+  const retryDelay = 5;
+  let autoEnabled = true, waitingForControl = false;
+
+  function updateCountdown(dt) {
+    retrySeconds += dt;
+    if (autoEnabled && retrySeconds >= retryDelay) {
+      retryGame(false, true);
+      return;
+    }
+    const label = autoEnabled ? "(" + Math.ceil(retryDelay - retrySeconds) + ")" : "";
+    if (retryCount.textContent !== label) retryCount.textContent = label;
+  }
+
+  autoRetry.addEventListener("click", () => {
+    if (gameoverOverlay.hidden) return;
+    autoEnabled = !autoEnabled;
+    autoRetry.setAttribute("aria-pressed", String(autoEnabled));
+    retrySeconds = 0;
+    updateCountdown(0);
+    if (window.poki) window.poki.milestone("survival", "auto-retry", autoEnabled ? "enabled" : "disabled");
+  });
+
   function showGameOverScreen() {
     if (score > bestScore) {
       bestScore = score;
@@ -1563,6 +1588,8 @@
       }
     }
     retrySeconds = 0;
+    autoRetry.textContent = T("Auto retry");
+    updateCountdown(0);
     retryBtn.dataset.tip = T(!runPressed ? "Hold to smash" : !runHit ? "Get closer" : !runMoved ? "Move & Climb" : "Dodge rockets");
     if (runHit && runMoved) retryBtn.dataset.tip = "🎯 " + T("WAVE {0}", Math.max(2, enemies.wave + 1));
     showRunCard(gameoverOverlay);
@@ -1591,15 +1618,16 @@
     evolution.hidden = !pendingPowers;
     lastTime = performance.now();
     audio.setPaused(false);
-    if (window.poki) window.poki.setPaused(false);
+    if (window.poki) window.poki.setPaused(waitingForControl);
   }
 
-  function retryGame(force = false) {
-    if (!force && !player.dead) return;
-    if (window.poki) window.poki.milestone("survival", force ? "restart" : "retry", "used");
+  function retryGame(force = false, automatic = false) {
+    if (!force && (!player.dead || gameoverOverlay.hidden)) return;
+    waitingForControl = automatic;
+    if (window.poki) window.poki.milestone("survival", force ? "restart" : automatic ? "auto-retry" : "retry", "used");
     if (window.poki) {
       if (force) window.poki.runEnded();
-      else window.poki.retry(retrySeconds);
+      else if (!automatic) window.poki.retry(retrySeconds);
     }
     titanTail = false;
     rescueUsed = false;
@@ -1699,7 +1727,16 @@
     lastTime = performance.now();
     spawnShockwave(player.x, player.y, player.z, 8, 0x4ade80);
     audio.setPaused(false);
-    if (window.poki) window.poki.setPaused(false);
+    if (window.poki) window.poki.setPaused(waitingForControl);
+  }
+
+  function resumeAutomaticRun() {
+    if (!waitingForControl || player.dead || isPaused) return;
+    waitingForControl = false;
+    if (window.poki) {
+      window.poki.setPaused(false);
+      window.poki.autoResumed();
+    }
   }
 
   retryBtn.addEventListener("click", () => {
@@ -1934,6 +1971,7 @@
 
   window.addEventListener("keydown", (e) => {
     const code = e.code;
+    if (player.dead && e.target === autoRetry && (code === "Space" || code === "Enter")) return;
     if ((code === "Space" || code === "Enter") &&
         (e.target === cityButton || evolution.contains(e.target))) return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
@@ -2144,6 +2182,7 @@
 
   function triggerJump() {
     if (isPaused || player.dead || activeSuper === "roll" || activeSuper === "spin") return;
+    resumeAutomaticRun();
     respond("jump");
     skill("jump");
     if (player.standingBuilding && player.grounded) { respond("roof"); skill("roof-jump"); }
@@ -2217,6 +2256,7 @@
 
   function pressAttack(source) {
     if (player.dead || isPaused) return;
+    resumeAutomaticRun();
     runPressed = true;
     if (lesson === "move" && !runHit) hideLesson();
     respond("attack");
@@ -2828,6 +2868,7 @@
   }
 
   function recordOrbit(amount) {
+    if (amount) resumeAutomaticRun();
     if (learned.camera) return;
     skill("camera");
     respond("camera");
@@ -4178,6 +4219,11 @@
         rideCycleIdx++;
         equipRide(kind);
       });
+      wireDbg("dbg-ko", () => {
+        dbgPanel.hidden = true;
+        player.invulnTimer = 0;
+        hurtPlayer(player.maxHp, player.x, player.y, player.z);
+      });
       wireDbg("dbg-power", () => {
         dbgPanel.hidden = true;
         earnPower();
@@ -4433,8 +4479,8 @@
     requestAnimationFrame(tick);
     const elapsed = Math.max(0, (now - guidanceTime) / 1000);
     guidanceTime = now;
-    if (!gameoverOverlay.hidden && document.hasFocus() && !document.hidden) retrySeconds += elapsed;
-    if (!isPaused && !player.dead) updateGuidance(elapsed);
+    if (!gameoverOverlay.hidden && document.hasFocus() && !document.hidden) updateCountdown(elapsed);
+    if (!isPaused && !player.dead && !waitingForControl) updateGuidance(elapsed);
     if (isPaused) {
       hud.render(scene, camera, now);
       lastTime = now;
