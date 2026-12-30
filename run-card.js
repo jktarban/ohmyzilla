@@ -353,7 +353,7 @@ window.createRunCard = function (sprite, begin, density) {
   const glimmer = sprite(26);
   const cabinet = sprite(24);
   const strips = [sprite(25), sprite(25), sprite(25)];
-  const banner = sprite(26);
+  const banner = sprite(28);
   const sparkles = Array.from({length: 8}, () => sprite(27));
   const powerColors = [
     ["#fff89d", "#ffb724", "#e86d18"],

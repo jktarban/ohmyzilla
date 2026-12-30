@@ -4723,7 +4723,7 @@
     const _tUpd0 = performance.now();
     animateGodzilla(dt, time);
     // Blink briefly during post-hit i-frames
-    zilla.root.visible = player.invulnTimer <= 0 || Math.floor(time * 22) % 2 === 0;
+    zilla.root.visible = player.hp === player.maxHp || player.invulnTimer <= 0 || Math.floor(time * 22) % 2 === 0;
     world.updateBuildings(dt);
     world.updateCars(dt, player.x, player.z);
     world.updateRides(dt, time);
