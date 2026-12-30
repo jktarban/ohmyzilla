@@ -4,6 +4,9 @@ const MUSIC_LEVEL = 0.11;
 const DUCKED_MUSIC_LEVEL = 0.04;
 
 const AUDIO_FILES = {
+  "reel-roll": "assets/audio/reel-roll.wav",
+  "reel-lock": "assets/audio/reel-lock.wav",
+  "reel-win": "assets/audio/reel-win.wav",
   bgm: "assets/audio/bgm.mp3",
   footstep: "assets/audio/footstep.wav",
   climb: "assets/audio/climb.wav",
@@ -26,6 +29,9 @@ const AUDIO_FILES = {
 };
 
 const SFX_LEVELS = {
+  "reel-roll": .31,
+  "reel-lock": .35,
+  "reel-win": .51,
   footstep: 0.16,
   climb: 0.14,
   jump: 0.24,
@@ -306,16 +312,24 @@ class KaijuAudio {
     });
   }
 
-  playReelTick(beat) {
-    const lock = beat === 7 || beat === 9;
-    this.playBuffer(lock ? "heart-pickup" : "climb", {
-      pitch: .95 + beat * .075, gainScale: lock ? .48 : .29, maxVoices: 2,
-    });
+  playReelRoll() {
+    this.playBuffer("reel-roll", { maxVoices: 1, duckSec: 1.32 });
+  }
+
+  playReelLock(second) {
+    this.playBuffer("reel-lock", { pitch: second ? 1.26 : 1, maxVoices: 2 });
+  }
+
+  stopReel() {
+    for (const name of ["reel-roll", "reel-lock"]) {
+      const voices = this.activeVoices.get(name);
+      if (voices) for (const voice of voices) voice.stop();
+    }
   }
 
   playReelWin() {
-    this.playBuffer("ride-pickup", { pitch: 1.17, gainScale: .76, maxVoices: 1, duckSec: .38 });
-    this.playBuffer("heart-pickup", { pitch: 1.56, gainScale: .55, maxVoices: 3 });
+    this.stopReel();
+    this.playBuffer("reel-win", { maxVoices: 1, duckSec: .85 });
   }
 
   playHeartPickup(golden = false) {

@@ -150,6 +150,20 @@ async function check(device, attack) {
   assert.ok(events.includes("interruption/first-stop/" + stop));
   assert.equal(timer, undefined);
   assert.equal(events.filter(e => e.startsWith("interruption/first-stop/")).length, 1);
+  if (stop === "death") {
+    now += 45000;
+    host.poki.checkFollowup();
+    assert.ok(!events.includes("survival/auto-retry/played-30s"));
+    host.poki.setPaused(false);
+    host.poki.autoResumed();
+    now += 29999;
+    host.poki.checkFollowup();
+    assert.ok(!events.includes("survival/auto-retry/played-30s"));
+    now++;
+    host.poki.checkFollowup();
+    assert.ok(events.includes("survival/auto-retry/played-30s"));
+    assert.ok(!events.some(e => e.startsWith("survival/first-retry/")));
+  }
 }
 
 Promise.all([check("wasd", "mouse"), check("arrows", "keyboard"), check("joystick", "touch")])

@@ -1241,13 +1241,12 @@
 
   // One roll per reward. Rendering only reads this state, even after resize or pause.
   const reel = evolution.reel = { active: false, time: 0, winner: 0, stops: [.58, .92, 1.32] };
-  const beats = [.05, .14, .23, .32, .42, .51, .58, .74, .92, 1.13, 1.32];
-  let beat = 0;
-
   function startReel() {
     pendingPowers--;
     reel.active = true;
-    reel.time = beat = 0;
+    reel.time = 0;
+    audio.playReelRoll();
+    reel.level = 0;
     reel.winner = Math.floor(Math.random() * (powers[2] >= 5 ? 2 : 3));
     updatePowerLabels();
     evolution.hidden = isPaused || player.dead;
@@ -1264,13 +1263,13 @@
     if (!reel.active) return;
     const previous = reel.time;
     reel.time += dt;
-    if (beat < beats.length && reel.time >= beats[beat]) {
-      while (beat < beats.length && reel.time >= beats[beat]) beat++;
-      if (beat < beats.length) audio.playReelTick(beat);
+    if (reel.time < reel.stops[2]) {
+      if (previous < reel.stops[1] && reel.time >= reel.stops[1]) audio.playReelLock(true);
+      else if (previous < reel.stops[0] && reel.time >= reel.stops[0]) audio.playReelLock(false);
     }
     if (previous < reel.stops[2] && reel.time >= reel.stops[2]) {
       const index = reel.winner;
-      powers[index]++;
+      reel.level = ++powers[index];
       powerEcho = index;
       wavePreview();
       audio.playReelWin();
@@ -1278,7 +1277,7 @@
       evolution.setAttribute("aria-label", label + " " + powerLabels[index].dataset.effect);
       if (window.poki) window.poki.reelAward(powerNames[index]);
     }
-    if (reel.time >= 2.65) {
+    if (reel.time >= 2.95) {
       if (pendingPowers) startReel();
       else {
         reel.active = false;
@@ -1512,13 +1511,81 @@
       if (window.poki) window.poki.runEnded();
       evolution.hidden = true;
       if (window.poki) window.poki.milestone("survival", "first-death", "reached");
-      player.koTimer = 0.72;
+      audio.stopReel();
+      clearRide();
+      clearActiveInputs();
+      zilla.slashMesh.visible = false;
+      zilla.root.visible = true;
+      zilla.tail1.scale.z = 1;
+      player.koTimer = knockoutDuration;
+      koSide = Math.sin(player.facing)* (hz-player.z) - Math.cos(player.facing)*(hx-player.x) > 0 ? -1 : 1;
+      koStartY = player.y;
+      const bridge = world.getBridgeSample(player.x, player.z);
+      koFloor = player.grounded ? player.y : bridge ? bridge.y :
+        world.isInWater(player.x, player.z) ? -.85 : world.mountainFloorAt(player.x, player.z);
+      if (!player.grounded) {
+        for (const b of world.activeBuildings) {
+          if (b.flattened || Math.abs(player.x-b.x)>b.w/2 || Math.abs(player.z-b.z)>b.d/2) continue;
+          const top = world.getBuildingTopY(b);
+          if (top <= player.y) koFloor = Math.max(koFloor,top);
+        }
+      }
       player.climbing = false;
       player.climbBuilding = null;
       combo = 0;
       comboPill.hidden = true;
       if (window.poki) window.poki.setPaused(true, "death");
     }
+  }
+
+  const knockoutDuration = 1.14;
+  const gentleKO = matchMedia("(prefers-reduced-motion: reduce)");
+  let koSide = 1, koStartY = 0, koFloor = 0;
+
+  function updateKnockout(dt) {
+    const before = knockoutDuration - player.koTimer;
+    player.koTimer = Math.max(0, player.koTimer-dt);
+    const t = knockoutDuration-player.koTimer;
+    const landing = .62;
+    const flight = Math.min(1,t/landing);
+    const after = Math.max(0,t-landing);
+    const gentle = gentleKO.matches;
+    const arc = gentle ? 0 : 4*flight*(1-flight);
+    const bounce = gentle ? 0 : Math.abs(Math.sin(after*15))*Math.exp(-8*after);
+    const roll = flight*flight*(3-2*flight);
+    const turn = koSide*(1.49*roll-.26*bounce);
+    const lean = Math.sin(turn);
+    const dx = Math.cos(player.facing), dz = -Math.sin(player.facing);
+    // Offset the feet around the center of mass, keeping the shoulder above ground.
+    player.y = koStartY+(koFloor-koStartY)*flight*flight;
+    zilla.root.position.set(player.x+dx*lean*1.35,player.y+1.34*Math.abs(lean)+arc*1.85+bounce,player.z+dz*lean*1.35);
+    zilla.root.rotation.set(-.27*arc,player.facing+koSide*.34*arc,turn,"YXZ");
+    const squash = gentle ? 0 : after>0 ? .25*Math.exp(-after*16) : .2*Math.max(0,1-t*11);
+    zilla.bodyPivot.scale.set(1-squash,1+squash,1+squash*.4);
+    zilla.bodyPivot.position.y = 0;
+    zilla.torsoGroup.position.y = 2.55;
+    zilla.torsoGroup.rotation.set(-.24*arc,0,0);
+    zilla.headPivot.rotation.set(-.35*arc+.2*roll,koSide*.3*roll,0);
+    zilla.jawPivot.rotation.x = .14+.57*arc+.22*bounce;
+    zilla.leftArm.rotation.set(-.44-1.7*arc,0,-.7*arc);
+    zilla.rightArm.rotation.set(-.33-1.25*arc,0,.86*arc);
+    zilla.leftLeg.rotation.x = .97*arc+.35*roll;
+    zilla.rightLeg.rotation.x = -.82*arc-.14*roll;
+    zilla.tail1.rotation.y = koSide*(.5*arc-.13*roll);
+    zilla.tail2.rotation.y = koSide*(.4*arc+.3*bounce);
+    zilla.tail3.rotation.y = koSide*(.35*arc+.55*bounce);
+    if (before < landing && t >= landing) {
+      const x = player.x-dx*koSide, z = player.z-dz*koSide;
+      if (!gentle) {
+        spawnShockwave(x,koFloor+.18,z,7,0xffde77);
+        spawnDustPuffs(x,koFloor+.38,z,IS_MOBILE ? 6 : 10,2.6,2.1);
+        spawnStarburst(x,koFloor+1.65,z,5.1,0xffb32d);
+        camShake = Math.max(camShake,.84);
+      }
+      audio.playStackLand();
+      spawnComicPopup(x,koFloor+4,z,T("K.O.!"),"big");
+    }
+    if (!player.koTimer) showGameOverScreen();
   }
 
   // Reuse the already localized grid. Pausing never saves a high score.
@@ -1539,7 +1606,7 @@
 
   const autoRetry = document.getElementById("auto-retry");
   const retryCount = document.getElementById("retry-count");
-  const retryDelay = 5;
+  const retryDelay = 3;
   let autoEnabled = true, waitingForControl = false;
 
   function updateCountdown(dt) {
@@ -1627,6 +1694,7 @@
     playerBuildings = 0;
     pendingPowers = 0;
     reel.active = false;
+    audio.stopReel();
     powers.fill(0);
     evolution.hidden = true;
     startNextMission();
@@ -1637,6 +1705,8 @@
     clearActiveInputs();
     player.dead = false;
     player.koTimer = 0;
+    player.squashY = player.squashXZ = 1;
+    zilla.leftLeg.rotation.x = zilla.rightLeg.rotation.x = 0;
     player.hp = player.maxHp;
     player.invulnTimer = 1.4;
     player.punchTimer = 0;
@@ -4642,13 +4712,7 @@
 
     if (player.invulnTimer > 0) player.invulnTimer -= dt;
     if (player.dead) {
-      if (player.koTimer > 0) {
-        player.koTimer -= dt;
-        zilla.root.rotation.z = Math.min(Math.PI * 0.5, (0.72 - player.koTimer) * 3.2);
-        if (player.koTimer <= 0) {
-          showGameOverScreen();
-        }
-      }
+      if (player.koTimer > 0) updateKnockout(dt);
       updateFX(dt);
       updateCameraAndSky(dt);
       hud.render(scene, camera, now);

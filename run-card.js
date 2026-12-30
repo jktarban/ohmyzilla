@@ -349,6 +349,8 @@ window.createRunCard = function (sprite, begin, density) {
   window.addEventListener("pointerup", () => { pressed = null; });
   // Three vertical strips scroll via texture coordinates. The fourth cell
   // duplicates the first so the strip can wrap without sampling a seam.
+  const burst = sprite(23);
+  const glimmer = sprite(26);
   const cabinet = sprite(24);
   const strips = [sprite(25), sprite(25), sprite(25)];
   const banner = sprite(26);
@@ -371,6 +373,20 @@ window.createRunCard = function (sprite, begin, density) {
     py = bounds.y + bounds.height / 2;
     scale = bounds.width / 300;
     painted = -1;
+    const gold = begin(burst, 440, 180);
+    gold.translate(220,90);
+    for (let i=0; i<24; i++) {
+      const angle = i*Math.PI/12;
+      const radius = i%2 ? .85 : 1;
+      gold.beginPath();
+      gold.moveTo(0,0);
+      gold.lineTo(210*radius*Math.cos(angle),87*radius*Math.sin(angle));
+      gold.lineTo(169*Math.cos(angle+.16),69*Math.sin(angle+.16));
+      gold.fillStyle = i%2 ? "#fffaa3" : "#ffb31d";
+      gold.fill();
+    }
+    const shine = begin(glimmer,48,54);
+    path(shine,"M0 54 L21 0 H36 L15 54Z M19 54 L40 0 H47 L26 54Z","#fffde7");
     const frame = begin(cabinet, 300, 92);
     rect(frame, 5, 7, 290, 80, 20, "#9b3867", 6);
     rect(frame, 6, 4, 288, 76, 19, gradient(frame, 4, 76, "#fff69a", "#ff8c19"), 5);
@@ -402,18 +418,34 @@ window.createRunCard = function (sprite, begin, density) {
 
   function hidePowers() {
     powerRoot = null;
-    cabinet.visible = banner.visible = false;
+    glimmer.visible = burst.visible = cabinet.visible = banner.visible = false;
     for (const mesh of strips) mesh.visible = false;
     for (const mesh of sparkles) mesh.visible = false;
   }
 
   function animatePowers() {
     if (!powerRoot) return;
-    const {time, winner, stops} = powerRoot.reel;
+    const {time, winner, stops, level} = powerRoot.reel;
     const win = time - stops[2];
     const reduce = motion.matches;
-    const zoom = scale * (reduce ? 1 : pop(time/.19) * (win<0 ? 1 : 1+.19*Math.exp(-8*win)*Math.sin(21*win)));
+    const exit = reduce ? 1 : Math.min(1, Math.max(0,(2.95-time)/.17));
+    const zoom = scale * exit * (reduce ? 1 : pop(time/.19) * (win<0 ? 1 : 1+.32*Math.exp(-7*win)*Math.sin(21*win)));
     const y = py + 15*scale;
+    burst.visible = win >= 0 && win < .72 && !reduce;
+    if (burst.visible) {
+      const flare = scale * (.68+.49*pop(win/.17));
+      burst.scale.set(440*flare,180*flare,1);
+      burst.material.opacity = 1-win/.72;
+      burst.position.set(px,-y,-1);
+    }
+    // Sweep a highlight across the winning line after the impact.
+    glimmer.visible = !reduce && win>.15 && win<.57;
+    if (glimmer.visible) {
+      const t = (win-.15)/.42;
+      glimmer.position.set(px+(t-.5)*211*zoom,-y+4*zoom,-1);
+      glimmer.scale.set(48*zoom,54*zoom,1);
+      glimmer.material.opacity = .77*Math.sin(Math.PI*t);
+    }
     cabinet.position.set(px,-y,-1);
     cabinet.scale.set(300*zoom,92*zoom,1);
     for (let i=0; i<3; i++) {
@@ -423,25 +455,41 @@ window.createRunCard = function (sprite, begin, density) {
       mesh.material.map.offset.y = (3-cell%3)/4;
       const bounce = reduce || t<1 ? 0 : Math.sin(32*(time-stops[i]))*Math.exp(-13*(time-stops[i]));
       mesh.position.set(px+(i-1)*84*zoom,-y+(4-4*bounce)*zoom,-1);
-      mesh.scale.set(80*zoom,56*zoom,1);
+      mesh.scale.set((80+9*bounce)*zoom,(56-14*bounce)*zoom,1);
+      mesh.material.opacity = t<1 && !reduce ? .83 : 1;
     }
     const state = win<0 ? -1 : winner;
     if (painted !== state || !banner.visible) {
       painted = state;
-      const ctx = begin(banner,370,46);
+      const ctx = begin(banner,360,76);
       const label = powerRoot.children[winner+1];
-      const caption = win<0 ? powerRoot.firstElementChild.textContent : label.textContent+"  "+label.dataset.effect;
-      text(ctx,caption,185,24,30,353,win<0 ? cream : "#ffeb5e",7);
+      if (win<0) text(ctx,powerRoot.firstElementChild.textContent,180,53,34,306,cream,7);
+      else {
+        text(ctx,label.textContent+" ×"+level,180,22,37,340,"#ffe44d",8);
+        rect(ctx,56,42,248,32,15,ink);
+        text(ctx,label.dataset.effect,180,58,25,232,cream);
+      }
     }
-    banner.position.set(px,-y+64*zoom,-1);
-    banner.scale.set(370*zoom,46*zoom,1);
+    banner.position.set(px,-y+83*zoom,-1);
+    banner.scale.set(360*zoom,76*zoom,1);
     for (let i=0; i<sparkles.length; i++) {
       const mesh = sparkles[i];
-      mesh.visible = !reduce && win>=0 && win<.65;
+      // Chase the rim during the spin, then scatter the lights outwards.
+      if (win<0 && !reduce) {
+        const side = i<4 ? -1 : 1;
+        const row = i<4 ? i : 7-i;
+        const glint = Math.max(0,Math.cos(time*15-i*Math.PI/4));
+        mesh.visible = glint>.1;
+        mesh.position.set(px+side*136*zoom,-y+(27-row*15)*zoom,-1);
+        mesh.scale.set(22*glint*zoom,22*glint*zoom,1);
+        mesh.rotation.z = time*4;
+        continue;
+      }
+      mesh.visible = !reduce && win>=0 && win<.83;
       if (!mesh.visible) continue;
       const angle = i*Math.PI/4+.26;
-      const size = 32*scale*(1-win/.65);
-      mesh.position.set(px+Math.cos(angle)*(144+88*win)*scale,-y+Math.sin(angle)*(58+93*win)*scale,-1);
+      const size = 46*scale*(1-win/.83);
+      mesh.position.set(px+Math.cos(angle)*(148+83*win)*scale,-y+Math.sin(angle)*(48+77*win)*scale,-1);
       mesh.scale.set(size,size,1);
       mesh.rotation.z = angle+win*4;
     }
