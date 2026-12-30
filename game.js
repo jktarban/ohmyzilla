@@ -646,7 +646,6 @@
   } catch {
     bestScore = 0;
   }
-  let runBuildingsStart = 0;
   let combo = 0;
   let comboTimer = 0;
   let hitstopTimer = 0;
@@ -723,9 +722,13 @@
     if (player.dead || isPaused || superCharge < 100 || activeSuper || player.whipTimer > 0) return;
     const choice = Math.random();
     if (currentMission?.type === "roll" && !missionTransitioning) {
+      if (currentMission.chargeDelay > 0 || player.y > 2.5 || !route.first || !route.second ||
+          !world.planRoll(world.activeBuildings, player.x, player.z, route)) return;
+      player.facing = Math.atan2(route.first.x-player.x, route.first.z-player.z);
       move = "roll";
-      currentMission.granted = true;
       stageEvent("roll-ready");
+      currentMission.rollAttempts = (currentMission.rollAttempts || 0) + 1;
+      stageEvent(currentMission.rollAttempts === 1 ? "roll-first" : "roll-again");
     }
     if (window.poki) window.poki.milestone("combat", "super", "activated");
     activeSuper = move ?? (choice < 1 / 3 ? "beam" : choice < 2 / 3 ? "roll" : "spin");
@@ -830,7 +833,50 @@
   const noteIntent = () => { recentInput = true; };
   window.addEventListener("keydown", noteIntent);
   window.addEventListener("pointerdown", noteIntent);
-  let playerBuildings = 0;
+  let playerBuildings = 0, titanTail = false;
+  const cityButton = document.getElementById("return-city");
+  const route = { first: null, second: null, range: ROLL_SPEED * SUPER_DURATION };
+  const destination = { x: 0, z: 0, range: route.range };
+
+  function hideCityButton() {
+    if (!cityButton.hidden) cityButton.hidden = true;
+  }
+
+  cityButton.addEventListener("click", () => {
+    if (cityButton.hidden || player.dead || isPaused || activeSuper || missionTransitioning) return;
+    const wall = world.cityDestination(player.x, player.z, currentMission.type, destination);
+    if (!wall) { hideCityButton(); return; }
+    clearActiveInputs();
+    clearRide();
+    player.climbing = player.stompQueued = false;
+    player.climbBuilding = player.standingBuilding = null;
+    player.whipTimer = player.punchTimer = 0;
+    zilla.tailArc.visible = false;
+    player.x = destination.x;
+    player.z = destination.z;
+    player.y = .2;
+    player.grounded = true;
+    player.vx = player.vy = player.vz = 0;
+    player.facing = Math.atan2(wall.x-player.x, wall.z-player.z);
+    camYaw = player.facing + Math.PI;
+    world.updateStreaming(player.x, player.z, 0, 0);
+    currentMission.travel = 0;
+    currentMission.lastX = player.x;
+    currentMission.lastZ = player.z;
+    currentMission.returned = true;
+    currentMission.idle = 0;
+    currentMission.away = 0;
+    if (!runMoved && moveStarted) {
+      moveOriginX = player.x;
+      moveOriginZ = player.z;
+    }
+    hideCityButton();
+    nextScan = 0;
+    stageEvent("return-used");
+    spawnShockwave(player.x, .35, player.z, 7, 0x22d3ee);
+    canvas.focus({preventScroll:true});
+  });
+
   const touchLayout = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
   let unusedPower = 0, retrySeconds = 0;
   let runMoved = false, runPressed = false, runHit = false;
@@ -1028,6 +1074,7 @@
 
   function updateGuidance(dt) {
     if (document.hidden || (!document.hasFocus() && firstInteracted) || promoRecording) {
+      hideCityButton();
       hideLesson();
       hud.hideGuide();
       return;
@@ -1049,12 +1096,10 @@
         pulsePill(evolution);
       }
     }
-    if (currentMission.type === "roll" && !missionTransitioning && !activeSuper && !currentMission.granted) {
-      // Allow a short lead-in if the previous stage ended mid-super.
-      currentMission.chargeDelay -= dt;
-      if (currentMission.chargeDelay <= 0) {
-        addSuperCharge(100);
-      }
+    if (firstInteracted && !missionTransitioning) {
+      currentMission.travel += Math.hypot(player.x-currentMission.lastX, player.z-currentMission.lastZ);
+      currentMission.lastX = player.x;
+      currentMission.lastZ = player.z;
     }
     if (missionTransitioning) {
       transitionSeconds -= dt;
@@ -1066,42 +1111,101 @@
         stageEvent("stalled-10s");
       }
     }
+    if (firstInteracted && !missionTransitioning) {
+      if (!world.isCity(player.x, player.z)) {
+        currentMission.away += dt;
+        if (currentMission.away >= 10 && !currentMission.awayReported) {
+          currentMission.awayReported = true;
+          stageEvent("away-10s");
+        }
+      } else currentMission.away = 0;
+    }
     const type = currentMission.type;
-    const kind = runPressed && !runHit ? "approach" : missionTransitioning ? "" :
-      type === "buildings" && currentMission.idle >= 3 ? "buildings" :
+    const preparingRoll = type === "roll" && !missionTransitioning && !activeSuper;
+    if (preparingRoll) {
+      if (nextScan <= dt || route.first?.flattened || route.second?.flattened) {
+        world.planRoll(world.activeBuildings, player.x, player.z, route);
+      }
+      if (route.first && route.second) {
+        currentMission.chargeDelay -= dt;
+        if (currentMission.chargeDelay <= 0) addSuperCharge(100);
+      } else currentMission.chargeDelay = 1;
+    }
+    const kind = missionTransitioning ? "" : type === "roll" ? "roll" : runPressed && !runHit ? "approach" :
+      type === "buildings" && currentMission.idle >= (missionIdx === 1 ? 3 : 1) ? "buildings" :
       type === "cars" || type === "fuel" || type === "bowled" ? type :
-      currentMission.idle >= 5 && (type === "landmarks" || type === "roll") ? type : "";
+      type === "landmarks" || currentMission.idle >= 10 ? type : "";
     if (kind !== guideKind) {
+      currentMission.missingSeconds = 0;
+      currentMission.missing = false;
       guideKind = kind;
       guideTarget = null;
       nextScan = 0;
     }
-    if (!kind || lesson === "power") { hud.hideGuide(); return; }
+    if (!kind) { hideCityButton(); hud.hideGuide(); return; }
+    if (activeSuper || (pendingPowers && unusedPower < 5)) hideCityButton();
     nextScan -= dt;
     if (nextScan <= 0 || guideTarget?.flattened || guideTarget?.destroyed || guideTarget?.alive === false) {
       nextScan = .4;
       guideTarget = kind === "cars" ? trafficTarget() : kind === "approach" ? nearestWall() :
-        kind === "buildings" || kind === "roll" ? nearestWall(true) :
-        kind === "landmarks" ? nearestWall(true, true) : nearestObjective(kind);
+        kind === "roll" ? (route.first && !route.first.flattened ? route.first :
+          route.second && !route.second.flattened ? route.second : null) :
+        kind === "buildings" ? nearestWall(true) : kind === "landmarks" ? nearestWall(true, true) :
+        kind === "enemies" ? null : nearestObjective(kind);
       if ((kind === "fuel" || kind === "bowled") && (!guideTarget ||
           Math.hypot(guideTarget.x-player.x, guideTarget.z-player.z) > 26)) {
         const supply = world.supplyMissionProp(kind, player.x, player.z);
         if (supply && !currentMission.supplied) { currentMission.supplied = true; stageEvent("supplied"); }
         guideTarget = supply || guideTarget;
       }
-      if (!guideTarget && !currentMission.noTarget && kind !== "approach") {
+      const buildingGoal = kind === "buildings" || kind === "approach" || kind === "roll" || kind === "landmarks";
+      const outside = currentMission.away > 0 || !nearestWall();
+      const unavailable = !guideTarget || guideTarget === road;
+      if (kind === "enemies" && !outside) { hideCityButton(); hud.hideGuide(); return; }
+      currentMission.missing = unavailable && kind !== "enemies";
+      if (currentMission.missing && !currentMission.noTarget && kind !== "approach") {
         currentMission.noTarget = true;
         stageEvent("no-nearby-target");
       }
-      if ((!guideTarget || (currentMission.idle > 8 && world.isInWater(player.x, player.z))) &&
-          world.nearestCityRoad(player.x, player.z, road)) guideTarget = road;
+      let districtWall = null;
+      if (unavailable || outside || currentMission.idle >= 8) {
+        districtWall = world.cityDestination(player.x, player.z, type, destination);
+        if (districtWall && (unavailable || (outside && currentMission.idle >= 8))) {
+          guideTarget = buildingGoal && kind !== "roll" ? districtWall : destination;
+        }
+      }
+      const offerReturn = districtWall && currentMission.idle >= 8 &&
+        (outside || currentMission.travel >= 35 || currentMission.missingSeconds >= 5) &&
+        Math.hypot(player.x-destination.x, player.z-destination.z) > 10 &&
+        !activeSuper && (!pendingPowers || unusedPower >= 5);
+      if (offerReturn && cityButton.hidden) {
+        cityButton.hidden = false;
+        stageEvent("return-shown");
+      } else if (!offerReturn) hideCityButton();
       if (kind === "cars" && !currentMission.guided) {
         currentMission.guided = true;
         stageEvent(guideTarget && guideTarget !== road && Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z)<32
           ? "traffic-near" : "traffic-far");
       }
     }
-    if (!guideTarget) {
+    if (firstInteracted) {
+      if (currentMission.missing) {
+        currentMission.missingSeconds += dt;
+        if (currentMission.missingSeconds >= 3 && !currentMission.waited) {
+          currentMission.waited = true;
+          stageEvent("missing-3s");
+          if (window.poki) window.poki.routeGap(stageNames[missionIdx-1] || "repeat");
+        }
+        if (currentMission.missingSeconds >= 10 && !currentMission.longWait) {
+          currentMission.longWait = true;
+          stageEvent("missing-10s");
+        }
+      } else {
+        if (currentMission.missingSeconds >= 3) stageEvent("target-restored");
+        currentMission.missingSeconds = 0;
+      }
+    }
+    if (!guideTarget || lesson === "power") {
       hud.hideGuide();
       return;
     }
@@ -1114,10 +1218,10 @@
       stageEvent("marker-with-power");
     }
     // Pin the cue to the actual goal when the camera can see it.
-    const pin = guideTarget !== road;
+    const pin = guideTarget !== road && guideTarget !== destination && (!guideTarget.layers || guideTarget.group.parent?.visible);
     if (pin) projVec.set(guideTarget.x, (guideTarget.y || 0) + 2, guideTarget.z).project(camera);
     const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
-    hud.guide(angle, guideTarget === road ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", pendingPowers > 0, pin ? projVec : null);
+    hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", pendingPowers > 0, pin ? projVec : null);
   }
 
   let moveStarted = false;
@@ -1138,7 +1242,7 @@
 
   const BASE_WHIP_RADIUS = 5.6;
   function whipRadius(level) {
-    return BASE_WHIP_RADIUS + level * 0.8;
+    return BASE_WHIP_RADIUS + level * 0.8 + (titanTail ? 2 : 0);
   }
 
   function updatePowerLabels() {
@@ -1163,7 +1267,7 @@
       if (window.poki) window.poki.firstOffer();
     }
     pendingPowers++;
-    evolution.classList.toggle("recommended", powers[0] + powers[1] + powers[2] === 0);
+    hideCityButton();
     updatePowerLabels();
     evolution.hidden = isPaused || player.dead;
     pulsePill(evolution);
@@ -1177,29 +1281,25 @@
       return;
     }
     powerEcho = index;
-    evolution.classList.remove("recommended");
+    cancelChoice();
     powers[index]++;
     wavePreview();
     unusedPower = 0;
     evolution.classList.remove("reminder");
     respond("power");
+    if (window.poki) window.poki.offerAction("applied");
     if (window.poki) window.poki.selectedPower(powerNames[index]);
     pendingPowers--;
     if (pendingPowers) updatePowerLabels();
     evolution.hidden = pendingPowers === 0;
+    if (evolution.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     const label = powerButtons[index].textContent;
     spawnComicPopup(player.x, player.y + 5, player.z, label + " ×" + powers[index], "big");
     if (window.poki) window.poki.milestone("evolution", powerNames[index], "chosen");
   }
 
-  powerButtons.forEach((button, index) => {
-    button.addEventListener("pointerdown", () => {
-      if (window.poki) window.poki.offerAction("pressed");
-    });
-    button.addEventListener("pointercancel", () => {
-      if (window.poki) window.poki.offerAction("cancelled");
-    });
-    button.addEventListener("click", () => choosePower(index));
+  const cancelChoice = window.bindPowerChoices(powerButtons, choosePower, action => {
+    if (window.poki) window.poki.offerAction(action);
   });
 
   const MISSION_POOL = [
@@ -1218,13 +1318,17 @@
 
   function startNextMission() {
     world.clearMissionProps();
+    hideCityButton();
+    route.first = route.second = null;
+    world.routeChunk = null;
     missionTransitioning = false;
     const index = Math.max(0, missionIdx - opening.length);
     const round = Math.floor(index / MISSION_POOL.length);
     const template = opening[missionIdx] || MISSION_POOL[index % MISSION_POOL.length];
     missionIdx++;
     currentMission = {
-      idle: 0, chargeDelay: 1.5,
+      idle: 0, chargeDelay: 1.5, travel: 0, away: 0, missingSeconds: 0,
+      lastX: player.x, lastZ: player.z,
       type: template.type,
       icon: template.icon,
       key: template.key,
@@ -1247,7 +1351,9 @@
     missionTextEl.textContent = !runHit && missionIdx === 1
       ? T("Hold to smash") + (touchLayout.matches ? " 👊" : " · " + T("CLICK") + " / J")
       : T(currentMission.key, currentMission.target);
-    missionProgEl.textContent = `${currentMission.count}/${currentMission.target}`;
+    const bonus = missionIdx % 3 === 0 ? " ★" : missionIdx === 2 ? " ⚡" :
+      currentMission.count + 1 === currentMission.target && missionIdx > 1 ? " +1500" : "";
+    missionProgEl.textContent = `${currentMission.count}/${currentMission.target}${bonus}`;
   }
 
   function progressMission(type, amount = 1) {
@@ -1258,7 +1364,24 @@
       nextScan = 0;
     }
     respond(type);
+    if (currentMission.returned) {
+      stageEvent("progress-after-return");
+      currentMission.returned = false;
+    }
+    if (currentMission.waited && !currentMission.gapProgress) {
+      stageEvent("progress-after-gap");
+      currentMission.gapProgress = true;
+    }
+    if (currentMission.markerShown && !currentMission.guideProgress) {
+      stageEvent("progress-after-guide");
+      currentMission.guideProgress = true;
+    }
+    if (currentMission.missingSeconds >= 3) stageEvent("target-restored");
+    currentMission.travel = 0;
+    currentMission.missingSeconds = 0;
     currentMission.idle = 0;
+    hideCityButton();
+    nextScan = 0;
     currentMission.count = Math.min(currentMission.target, currentMission.count + amount);
     updateMissionHUD();
     pulsePill(missionPill, 150);
@@ -1266,6 +1389,8 @@
     if (currentMission.count >= currentMission.target) {
       missionTransitioning = true;
       stageEvent("completed");
+      if (type === "roll") stageEvent(currentMission.rollAttempts === 1 ? "roll-first-clear" : "roll-later-clear");
+      if (window.poki) window.poki.cleared(stageNames[missionIdx-1] || "repeat");
       audio.playMissionClear();
       addScore(1500, false);
       if (window.poki) window.poki.milestone("progress", "mission", "cleared");
@@ -1273,7 +1398,9 @@
       addSuperCharge(missionIdx === 2 ? 100 : 35);
       if (missionIdx % 3 === 0) earnPower();
       missionIconEl.textContent = "✅";
+      const next = opening[missionIdx] || MISSION_POOL[(missionIdx-opening.length)%MISSION_POOL.length];
       missionTextEl.textContent = T("MISSION CLEAR!");
+      missionProgEl.textContent = "→ " + next.icon;
       missionPill.style.background = "#bbf7d0";
       transitionSeconds = missionIdx < opening.length ? 0.6 : 1.8;
     }
@@ -1327,6 +1454,7 @@
 
   function recordPlayerBuilding() {
     const count = ++playerBuildings;
+    updateBuildingsHUD(count);
     if (window.poki) {
       if (count === 1) window.poki.milestone("player", "first-building", "flattened");
       if (count === 1) window.poki.milestone("destruction", "first-building", "flattened");
@@ -1393,6 +1521,8 @@
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
+      cancelChoice();
+      hideCityButton();
       hideLesson();
       hud.hideGuide();
       if (window.poki) window.poki.runEnded();
@@ -1414,7 +1544,7 @@
     const values = {
       score: score.toLocaleString(),
       best: bestScore.toLocaleString(),
-      buildings: Math.max(0, world.stats.buildingsDestroyed - runBuildingsStart),
+      buildings: playerBuildings,
       wave: Math.max(1, enemies.wave),
     };
     for (const field of overlay.querySelectorAll("[data-stat]")) {
@@ -1444,6 +1574,7 @@
   function pauseGame() {
     if (isPaused || player.dead) return;
     isPaused = true;
+    hideCityButton();
     hideLesson();
     hud.hideGuide();
     evolution.hidden = true;
@@ -1470,6 +1601,7 @@
       if (force) window.poki.runEnded();
       else window.poki.retry(retrySeconds);
     }
+    titanTail = false;
     rescueUsed = false;
     powerEcho = -1;
     world.clearMissionProps();
@@ -1535,7 +1667,6 @@
     score = 0;
     combo = 0;
     comboTimer = 0;
-    runBuildingsStart = world.stats.buildingsDestroyed;
     scoreEl.textContent = "0";
     buildingsEl.textContent = "0";
     comboPill.hidden = true;
@@ -1605,6 +1736,11 @@
       if (r.isTitan) {
         titanWon = true;
         if (!player.dead) {
+          if (!titanTail) {
+            titanTail = true;
+            spawnComicPopup(player.x, player.y + 8, player.z, T("Titan Tail"), "big");
+            if (window.poki) window.poki.milestone("titan", "tail", "unlocked");
+          }
           healPlayer(40);
           addScore(5000, false);
           spawnComicPopup(player.x, player.y + 5, player.z, "👑 +5000", "big");
@@ -1685,9 +1821,7 @@
       spawnShockwave(res.x, res.y, res.z, Math.max(res.w, res.d) * 0.85, 0xef4444);
       spawnStarburst(res.x, res.y + 0.6, res.z, 4.5, 0xf97316);
       spawnDustPuffs(res.x, res.y, res.z, 6, Math.max(res.w, res.d) * 0.35, 1.9, 0xf8fafc);
-      if (res.flattenedNow) {
-        updateBuildingsHUD(Math.max(0, world.stats.buildingsDestroyed - runBuildingsStart));
-      }
+      // Enemy damage changes the city, never the player's building total.
     },
     onEnemySmashCar(car) {
       audio.playCarSmash();
@@ -1723,7 +1857,7 @@
         if (info.spawnedWave.isTitan) window.poki.titanTime("encounter");
         if (info.spawnedWave.isTitan) window.poki.milestone("combat", "titan", "encountered");
       }
-      if (wave % 10 === 7) spawnComicPopup(player.x, player.y + 5, player.z, "👹 " + T("WAVE {0}", wave + 3) + "  👑 +5000", "big");
+      if (wave % 10 === 7) spawnComicPopup(player.x, player.y + 5, player.z, "👹 " + T("WAVE {0}", wave + 3) + " → " + (titanTail ? "👑 +5000" : T("Titan Tail")), "big");
       audio.playEnemyAlert();
       pulsePill(threatPill, 180);
       if (info.spawnedWave.isTitan) spawnComicPopup(player.x, player.y + 5, player.z, T(info.spawnedWave.headline), "big");
@@ -1800,6 +1934,8 @@
 
   window.addEventListener("keydown", (e) => {
     const code = e.code;
+    if ((code === "Space" || code === "Enter") &&
+        (e.target === cityButton || evolution.contains(e.target))) return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
       e.preventDefault();
     }
@@ -1973,6 +2109,7 @@
   }
 
   function clearActiveInputs() {
+    cancelChoice();
     mouseAttack = touchAttack = null;
     for (const k in keys) keys[k] = false;
     draggingCam = false;
@@ -2332,7 +2469,6 @@
     if (res.flattenedNow) {
       addScore(500, false);
       addSuperCharge(16);
-      updateBuildingsHUD(Math.max(0, world.stats.buildingsDestroyed - runBuildingsStart));
       reportDestructionThreat(50);
       recordPlayerBuilding();
       progressMission("buildings", 1);
@@ -2449,9 +2585,9 @@
   });
   let toyCursor = 0;
 
-  function launchDistrictToy(prop, dirX, dirZ) {
+  function launchDistrictToy(prop, dirX, dirZ, melee = true) {
     if (!world.destroyProp(prop)) return;
-    attackHit("prop");
+    if (melee) attackHit("prop");
     skill("bowled");
     skill("toy-launch");
     const toy = districtToyPool[toyCursor];
@@ -2605,7 +2741,11 @@
     const { x, y, z } = player;
     const reach = slam ? 13 : whipRadius(powers[1]);
     const height = y + (slam ? 0.5 : 1.5);
-    const color = slam ? 0x22d3ee : 0xa3e635;
+    const color = slam ? 0x22d3ee : titanTail ? 0xffaa22 : 0xa3e635;
+    if (titanTail && !slam) {
+      spawnShockwave(x, y + .45, z, reach * .78, 0xffdd55);
+      if (window.poki) window.poki.milestone("titan", "tail", "used");
+    }
     if (smashMountain(x, height, z, reach, slam ? 3 : 1.7, slam) && slam) skill("spin", true);
     if (slam) {
       enemies.forEachSphereHit(x, height, z, reach, 9, superContact);
@@ -2649,7 +2789,7 @@
       const distance = Math.hypot(dx, dz);
       if (distance > reach + prop.radius) continue;
       if (prop.toy) {
-        launchDistrictToy(prop, dx / (distance || 1), dz / (distance || 1));
+        launchDistrictToy(prop, dx / (distance || 1), dz / (distance || 1), !slam);
       } else if (slam || prop.kind !== "bridge") {
         smashPropWithJuice(prop, !slam, slam ? "spin" : "");
       }
@@ -2740,6 +2880,10 @@
     const wishZ = rightZ * ix - forwardZ * iz;
 
     if (activeSuper === "roll") {
+      const aim = route.first && !route.first.flattened ? route.first : route.second;
+      if (mag <= .12 && currentMission.type === "roll" && !missionTransitioning && aim && !aim.flattened) {
+        player.facing = Math.atan2(aim.x-player.x, aim.z-player.z);
+      }
       if (mag > 0.12) {
         const angle = Math.atan2(wishX, wishZ) - player.facing;
         const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -4389,7 +4533,16 @@
       // meter for recovery, and let collision resolution fire the slam once.
       const inFlight = activeSuper === "spin" && !player.grounded;
       superTimer = Math.max(inFlight ? SLAM_RECOVERY : 0, superTimer - dt);
-      if (!superTimer) activeSuper = null;
+      if (!superTimer) {
+        if (activeSuper === "roll" && currentMission.type === "roll" && !missionTransitioning) {
+          currentMission.chargeDelay = 2.5;
+          currentMission.count = 0;
+          updateMissionHUD();
+          stageEvent("roll-retry");
+          nextScan = 0;
+        }
+        activeSuper = null;
+      }
       updateSuperHUD();
       zilla.beamGroup.visible = activeSuper === "beam";
       const pulse = 0.85 + Math.sin(time * 42) * 0.2;

@@ -1,6 +1,6 @@
 "use strict";
 
-const PLAY_SECONDS = [5, 15, 30, 60, 120, 180, 300, 360, 420, 600, 900, 1200, 1800];
+const PLAY_SECONDS = [5, 15, 30, 60, 120, 180, 240, 300, 360, 420, 600, 900, 1200, 1800];
 
 class PokiPlatform {
   constructor(sdk, page = document, host = window) {
@@ -16,6 +16,8 @@ class PokiPlatform {
     this.firstStop = true;
     this.lastIntent = 0;
     this.earlyStates = [];
+    this.afterClear = new Map();
+    this.routeHistory = new Set();
     this.skills = Object.create(null);
     this.pauseReason = "paused";
     this.interacted = false;
@@ -126,6 +128,13 @@ class PokiPlatform {
           this.milestone("early-power", group, power);
         }
       }
+      if (seconds === 120 || seconds === 360) {
+        for (const stage of this.routeHistory) this.milestone("navigation", stage, label);
+      }
+      if (seconds >= 180 && seconds <= 360) {
+        this.milestone("midgame-hp", label, this.hp <= 25 ? "critical" : this.hp <= 60 ? "hurt" : "healthy");
+        this.milestone("midgame-goal", label, this.goal || "unknown");
+      }
       if (seconds >= 360) this.milestone("activity", label, this.activePlayMs - this.lastIntent < 15000 ? "recent" : "idle");
       if (seconds <= 120) this.controlSnapshot(label);
     }
@@ -183,8 +192,33 @@ class PokiPlatform {
     this.awaitHit = true;
   }
 
+  routeGap(stage) {
+    if (!this.active || this.routeHistory.has(stage)) return;
+    this.routeHistory.add(stage);
+    const ms = this.activeMs();
+    this.milestone("navigation", stage, ms < 120000 ? "before-2m" : ms < 360000 ? "2-6m" : "after-6m");
+  }
+
+  cleared(stage) {
+    if (!this.active || this.afterClear.has(stage)) return;
+    const deadline = this.activeMs() + 30000;
+    this.afterClear.set(stage, deadline);
+    this.nextClearCheck = Math.min(this.nextClearCheck ?? Infinity, deadline);
+    this.milestone("after-clear", stage, "started");
+  }
+
   checkFollowup() {
     if (!this.active) return;
+    if (this.afterClear.size && this.activeMs() >= this.nextClearCheck) {
+      const now = this.activeMs();
+      this.nextClearCheck = Infinity;
+      for (const [stage, deadline] of this.afterClear) {
+        if (deadline <= now) {
+          this.milestone("after-clear", stage, "played-30s");
+          this.afterClear.set(stage, Infinity);
+        } else this.nextClearCheck = Math.min(this.nextClearCheck, deadline);
+      }
+    }
     if (this.offerAt !== undefined && !this.offerStalled && this.activeMs() - this.offerAt >= 10000) {
       this.offerStalled = true;
       this.milestone("power", "first-offer", "open-10s");

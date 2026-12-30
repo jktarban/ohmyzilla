@@ -561,7 +561,9 @@ window.createCanvasHUD = function (renderer, mobile) {
     const drag = targetId === "stick";
     const anchor = anchors[targetId];
     if (!ring.mesh.visible || (!drag && !anchor)) { glove.visible = ripple.visible = false; return; }
-    const px = drag ? ring.mesh.position.x : anchor.x + anchor.width/2;
+    // Give each real card an equal turn. Never point at the heading.
+    const card = targetId === "power" ? Math.min(2, Math.floor(age / 1050)) : 1;
+    const px = drag ? ring.mesh.position.x : anchor.x + anchor.width * (card + .5) / 3;
     const py = drag ? -ring.mesh.position.y : anchor.y + anchor.height * (targetId === "power" && anchor.height > anchor.width*.2 ? .7 : .5);
     const slide = drag ? 1 - Math.cos(phase * Math.PI*2) : 0;
     const size = Math.min(1, innerWidth / 390, innerHeight / 380);

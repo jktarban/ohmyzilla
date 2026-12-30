@@ -35,6 +35,8 @@ async function check(device, attack) {
   api.firstMiss("wall-behind");
   api.firstMiss("no-wall");
   api.skill("climb", false);
+  api.cleared("cars");
+  api.routeGap("cars");
   api.firstOffer();
   api.firstOffer();
   api.offerAction("visible");
@@ -66,6 +68,7 @@ async function check(device, attack) {
   listeners.focus();
   assert.equal(api.activeMs(), 6500);
   api.checkFollowup();
+  assert.ok(!events.includes("after-clear/cars/played-30s"));
   assert.ok(!events.includes("power/first-offer/open-10s"));
   if (attack !== "mouse") assert.ok(events.includes("power/first-offer/background"));
   api.moved();
@@ -107,6 +110,14 @@ async function check(device, attack) {
   assert.ok(events.includes("titan-time/next-wave/6m-plus"));
   timer();
   assert.ok(events.includes("playtime/6-minutes/reached"));
+  assert.ok(events.includes("after-clear/cars/played-30s"));
+  assert.ok(events.includes("navigation/cars/before-2m"));
+  assert.ok(events.includes("navigation/cars/2-minutes"));
+  assert.ok(events.includes("navigation/cars/6-minutes"));
+  for (const m of [3,4,5,6]) {
+    assert.ok(events.includes("midgame-goal/" + m + "-minutes/cars"));
+    assert.ok(events.includes("midgame-hp/" + m + "-minutes/critical"));
+  }
   assert.ok(events.includes("attack/30-seconds/hit"));
   assert.ok(events.includes("movement/30-seconds/moved"));
   assert.ok(events.includes("skill-climb/1-minute/success"));

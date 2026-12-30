@@ -425,6 +425,90 @@
       return `${cx},${cz}`;
     }
 
+    // Reserve distance for turning and for breaking tall stacks over several frames.
+    planRoll(buildings, x, z, out) {
+      out.first = out.second = null;
+      let best = out.range - 4;
+      for (const a of buildings) {
+        if (a.flattened || !a.layers.length) continue;
+        const d = Math.hypot(a.x-x, a.z-z);
+        if (d > 26 || d >= best) continue;
+        for (const b of buildings) {
+          if (a === b || b.flattened || !b.layers.length) continue;
+          const cost = d + Math.hypot(a.x-b.x, a.z-b.z) + .55*(a.layers.length+b.layers.length);
+          if (cost >= best) continue;
+          best = cost;
+          out.first = a;
+          out.second = b;
+        }
+      }
+      return out.first;
+    }
+
+    isCity(x, z) {
+      return getChunkBiome(Math.round(x/CHUNK_SIZE), Math.round(z/CHUNK_SIZE)) === "city";
+    }
+
+    // Hidden preloaded chunks already reflect the persistent destruction records.
+    // A city intersection is safe to land on. Only offer one with a real target.
+    cityDestination(x, z, kind, out) {
+      let best = Infinity, destination = null;
+      for (const chunk of this.chunks.values()) {
+        if (chunk.biome !== "city") continue;
+        let count = 0, nearest = null, cost = Infinity;
+        for (const b of chunk.buildings) {
+          if (b.flattened || !b.layers.length || (kind === "landmarks" && (!b.theme || b.theme === "tower"))) continue;
+          count++;
+          const rank = Math.hypot(b.x-x, b.z-z) + Math.min(14, 2*b.layers.length);
+          if (rank < cost) { cost = rank; nearest = b; }
+        }
+        if (!nearest) continue;
+        if (kind === "roll") {
+          nearest = this.planRoll(chunk.buildings, chunk.wx, chunk.wz, out);
+          if (!nearest) continue;
+        }
+        // Prefer a district with enough remaining buildings for the next chain.
+        cost -= Math.min(4, count - 1) * 5;
+        if (cost >= best) continue;
+        best = cost;
+        destination = nearest;
+        out.x = chunk.wx;
+        out.z = chunk.wz;
+      }
+      if (!destination) this.requestCity(x, z, kind);
+      return destination;
+    }
+
+    // In large wilderness areas request one additional hidden city at a time.
+    // Generation still runs through the normal one-chunk streaming budget.
+    requestCity(x, z, kind) {
+      const cx = Math.round(x/CHUNK_SIZE), cz = Math.round(z/CHUNK_SIZE);
+      if (this.searchX !== cx || this.searchZ !== cz || this.searchKind !== kind) {
+        this.searchX = cx;
+        this.searchZ = cz;
+        this.searchKind = kind;
+        this.cityCursor = 0;
+        this.searchRadius = 1;
+        this.routeChunk = null;
+      }
+      if (this.routeChunk && !this.chunks.has(this.routeChunk)) return;
+      for (let i = 0; i < 128; i++) {
+        const radius = this.searchRadius;
+        const n = this.cityCursor++, side = Math.floor(n / (radius * 2));
+        const offset = n % (radius * 2) - radius;
+        const tx = cx + (side === 0 ? offset : side === 1 ? radius : side === 2 ? -offset : -radius);
+        const tz = cz + (side === 0 ? -radius : side === 1 ? offset : side === 2 ? radius : -offset);
+        if (this.cityCursor >= radius * 8) { this.cityCursor = 0; this.searchRadius++; }
+        if (getChunkBiome(tx, tz) !== "city") continue;
+        const key = this.chunkKey(tx, tz);
+        if (this.chunks.has(key)) continue;
+        this.routeChunk = key;
+        this.routeX = tx;
+        this.routeZ = tz;
+        return;
+      }
+    }
+
     // Intersections at the centers of city chunks are also traffic spawn lanes.
     nearestCityRoad(x, z, out) {
       const cx = Math.round(x / CHUNK_SIZE), cz = Math.round(z / CHUNK_SIZE);
@@ -475,6 +559,11 @@
           }
         }
       }
+      if (bestScore === Infinity && this.routeChunk && !this.chunks.has(this.routeChunk)) {
+        nextX = this.routeX;
+        nextZ = this.routeZ;
+        bestScore = 0;
+      }
       if (bestScore === Infinity) {
         for (let dz = -PRELOAD_RADIUS; dz <= PRELOAD_RADIUS; dz++) {
           for (let dx = -PRELOAD_RADIUS; dx <= PRELOAD_RADIUS; dx++) {
@@ -506,7 +595,7 @@
       for (const [key, chunk] of this.chunks.entries()) {
         const dcx = Math.abs(chunk.cx - pcx);
         const dcz = Math.abs(chunk.cz - pcz);
-        if (dcx > UNLOAD_RADIUS || dcz > UNLOAD_RADIUS) {
+        if (key !== this.routeChunk && (dcx > UNLOAD_RADIUS || dcz > UNLOAD_RADIUS)) {
           this.worldGroup.remove(chunk.group);
           this.chunks.delete(key);
           changed ||= chunk.group.visible;

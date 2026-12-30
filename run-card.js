@@ -368,7 +368,7 @@ window.createRunCard = function (sprite, begin, density) {
     const ctx = begin(mesh, 158, compact ? 65 : 110);
     const [light, main, dark] = powerColors[i];
     const effect = button.dataset.effect;
-    const name = (i === 1 && powerRoot.classList.contains("recommended") ? "★ " : "") + (touch.matches ? "" : (i + 1) + "  ") + button.textContent;
+    const name = (touch.matches ? "" : (i + 1) + "  ") + button.textContent;
     if (compact) {
       rect(ctx, 5, 8, 148, 54, 12, ink, 4);
       rect(ctx, 5, 4, 148, 54, 12, gradient(ctx, 4, 54, light, main), 4);
@@ -438,7 +438,7 @@ window.createRunCard = function (sprite, begin, density) {
     powerTitle.position.set(powerX, -powerY - (35 - 4 * (1 - intro) + Math.sin(t * 3) * 1.0) * powerUnit, -1);
     powerTitle.scale.set(490 * powerUnit * intro, 78 * powerUnit * intro, 1);
     // A short ripple across the real choices, preserving their hit boxes.
-    const recommended = powerRoot.classList.contains("recommended");
+    const interval = powerRoot.classList.contains("reminder") ? 1.7 : 3.8;
     const reminder = !motion.matches && hot === null && !down && t > 1.5;
     for (let i = 0; i < 3; i++) {
       const button = powerButtons[i];
@@ -446,7 +446,7 @@ window.createRunCard = function (sprite, begin, density) {
       offsets[i] += (goal - offsets[i]) * (motion.matches ? 1 : 0.33);
       const bounce = Math.min(1.02, pop((t - i * 0.055) / 0.28));
       const mesh = choices[i];
-      const beat = reminder && !button.disabled && (!recommended || i === 1) ? Math.max(0, Math.sin(Math.min(Math.PI, (t % (recommended ? 1.7 : 3.8) - .16*i)*6))) : 0;
+      const beat = reminder && !button.disabled ? Math.max(0, Math.sin(Math.min(Math.PI, (t % interval - .16*i)*6))) : 0;
       const scale = powerUnit * bounce * (1 + offsets[i] * 0.002 + beat*.035);
       mesh.position.set(powerX + (i - 1) * 158 * powerUnit, -powerY - ((compact ? 33 : 118) + (1 - bounce) * 15 - offsets[i] - beat*6) * powerUnit, -1);
       mesh.scale.set(158 * scale, (compact ? 65 : 110) * scale, 1);
@@ -454,4 +454,40 @@ window.createRunCard = function (sprite, begin, density) {
     }
   }
   return { show, animate, hide, showPowers, hidePowers, animatePowers };
+};
+
+// Capture the finger that began on a card. A drag must not buy its neighbour,
+// and a synthesized click must not spend a second queued upgrade.
+window.bindPowerChoices = function (buttons, choose, report) {
+  let pointer = null, origin = null;
+  function cancel() {
+    if (pointer === null) return;
+    pointer = origin = null;
+    report("cancelled");
+  }
+  function interrupted(event) {
+    if (event.pointerId === pointer) cancel();
+  }
+  buttons.forEach((button, index) => {
+    button.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || pointer !== null || button.disabled) return;
+      button.setPointerCapture(event.pointerId);
+      pointer = event.pointerId;
+      origin = button;
+      report("pressed");
+    });
+    button.addEventListener("pointerup", event => {
+      if (event.pointerId !== pointer) return;
+      const inside = button === origin && button.contains(document.elementFromPoint(event.clientX, event.clientY));
+      pointer = origin = null;
+      report(inside ? "released-on-card" : "released-outside");
+      if (inside) choose(index);
+    });
+    button.addEventListener("lostpointercapture", interrupted);
+    button.addEventListener("pointercancel", interrupted);
+    button.addEventListener("click", event => {
+      if (event.detail === 0 && !button.disabled) choose(index);
+    });
+  });
+  return cancel;
 };
