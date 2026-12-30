@@ -1551,7 +1551,7 @@
       koStartY = player.y;
       const bridge = world.getBridgeSample(player.x, player.z);
       koFloor = player.grounded ? player.y : bridge ? bridge.y :
-        world.isInWater(player.x, player.z) ? -.85 : world.mountainFloorAt(player.x, player.z);
+        world.isInWater(player.x, player.z) ? -.85 : 0.2;
       if (!player.grounded) {
         for (const b of world.activeBuildings) {
           if (b.flattened || Math.abs(player.x-b.x)>b.w/2 || Math.abs(player.z-b.z)>b.d/2) continue;
@@ -2514,7 +2514,6 @@
       }
     }
 
-    if (!targetBuilding && smashMountain(fistX, fistY, fistZ, 2.4, 1.5)) attackHit("mountain");
 
     // 2. Also smash any cars or trees in the punch arc!
     for (let i = 0; i < world.cars.length; i++) {
@@ -2572,7 +2571,8 @@
       spawnShockwave(res.x, res.y + 0.2, res.z, Math.max(res.w, res.d) * 0.72, 0xffffff);
     }
 
-    audio.playLayerSmash(combo + 1, isStomp);
+    if (isStomp && !fromSuper) audio.playRoofStomp();
+    else audio.playLayerSmash(combo + 1, isStomp);
     addScore(isStomp ? 150 : 100, true);
     addSuperCharge(isStomp ? 10 : 8);
 
@@ -2766,7 +2766,7 @@
       toy.x += toy.vx * dt;
       toy.z += toy.vz * dt;
       toy.vy -= 28 * dt;
-      const floor = world.mountainFloorAt(toy.x, toy.z) + 1;
+      const floor = 0.2 + 1;
       toy.y = Math.max(floor, toy.y + toy.vy * dt);
       if (toy.y === floor) toy.vy = 0;
       toy.mesh.rotation.x += dt * 14;
@@ -2809,7 +2809,7 @@
     player.vz = Math.cos(player.facing) * ROLL_SPEED;
     player.x += player.vx * dt;
     player.z += player.vz * dt;
-    const ground = world.isInWater(player.x, player.z) ? -0.85 : world.mountainFloorAt(player.x, player.z);
+    const ground = world.isInWater(player.x, player.z) ? -0.85 : 0.2;
     player.vy = Math.min(0, player.vy) - 32 * dt;
     player.y = Math.max(ground, player.y + player.vy * dt);
     player.grounded = player.y === ground;
@@ -2845,7 +2845,6 @@
     atomicTickTimer -= dt;
     if (atomicTickTimer > 0) return;
     atomicTickTimer = 0.07;
-    if (smashMountain(player.x, player.y + 1, player.z, 3, 2)) skill("roll", true);
     for (const car of world.cars) {
       if (car.alive && Math.hypot(car.x - player.x, car.z - player.z, car.mesh.position.y - player.y) < 4) smashCarWithJuice(car, false, "roll");
     }
@@ -2861,20 +2860,6 @@
 
   // One circular contact per move. Use the distance to each wall, not the
   // building center, so the tail can clip a corner of a wide tower.
-  function smashMountain(x, y, z, radius, verticalReach, heavy = false) {
-    const rock = world.breakMountainAt(x, y, z, radius, verticalReach);
-    if (!rock) return false;
-    audio.playLayerSmash(combo + 1, heavy);
-    addScore(heavy ? 150 : 100);
-    addSuperCharge(8);
-    reportDestructionThreat(10);
-    spawnDebrisBurst(rock.x, rock.y, rock.z, IS_MOBILE ? 10 : 18, [rock.color, 0x94a3b8], 2.6, 15);
-    spawnDustPuffs(rock.x, rock.y, rock.z, 5, 2.5, 2.1, 0xcbd5e1);
-    spawnStarburst(rock.x, rock.y, rock.z, 4.8, 0xfef08a);
-    camShake = Math.max(camShake, heavy ? 1.05 : 0.65);
-    return true;
-  }
-
   function tailImpact(slam) {
     const previousHitstop = hitstopTimer;
     const { x, y, z } = player;
@@ -2885,7 +2870,6 @@
       spawnShockwave(x, y + .45, z, reach * .78, 0xffdd55);
       if (window.poki) window.poki.milestone("titan", "tail", "used");
     }
-    if (smashMountain(x, height, z, reach, slam ? 3 : 1.7, slam) && slam) skill("spin", true);
     if (slam) {
       enemies.forEachSphereHit(x, height, z, reach, 9, superContact);
     } else {
@@ -3193,7 +3177,7 @@
     // Submerge Zilla's legs smoothly below the translucent water surface when wading in a lake,
     // or elevate smoothly along inclined/declined road bridge ramps!
     const bridgeSample = world.getBridgeSample(player.x, player.z);
-    let supportY = bridgeSample ? bridgeSample.y : world.isInWater(player.x, player.z) ? -0.9 : world.mountainFloorAt(player.x, player.z);
+    let supportY = bridgeSample ? bridgeSample.y : world.isInWater(player.x, player.z) ? -0.9 : 0.2;
     let supportBuilding = null;
 
     for (let i = 0; i < world.activeBuildings.length; i++) {
@@ -3281,10 +3265,6 @@
         player.squashY = 0.62;
         player.squashXZ = 1.36;
         const fallHeight = player.airbornePeakY - player.y;
-        if (!supportBuilding && !bridgeSample && (player.stompQueued || fallHeight > 1.2)) {
-          if (smashMountain(player.x, supportY, player.z, 1.2, 0.2, true) && player.stompQueued) skill("dive", true);
-        }
-
         // ROOFTOP STOMP!! Destroy top layer of the building we landed on!
         if (supportBuilding && !supportBuilding.flattened && (fallHeight > 1.2 || player.stompQueued || impactVy < -10)) {
           const topIdx = supportBuilding.layers.length - 1;
@@ -3982,7 +3962,6 @@
     sunLight.target.updateMatrixWorld();
   }
 
-  let ridgeLift = 0;
   function updateCameraAndSky(dt) {
     // Dynamic third-person follow camera with building collision pull-in + cutaway!
     const pBoost = getPortraitDistBoost();
@@ -4018,16 +3997,6 @@
       );
       if (hitT !== null && hitT > 0.02 && hitT < minHitT) {
         minHitT = hitT;
-      }
-    }
-
-    // Sample the same destructible contour used by movement along the view ray.
-    for (let step = 1; step <= 16; step++) {
-      const t = step / 16;
-      if (t >= minHitT) break;
-      if (world.mountainFloorAt(pivotX + fullOffX*t, pivotZ + fullOffZ*t) > pivotY + fullOffY*t - .8) {
-        minHitT = t;
-        break;
       }
     }
 
@@ -4124,11 +4093,7 @@
     }
 
     camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
-    // Let the skyline enter the frame on approach, easing back as we climb.
-    const ridge = world.mountainFloorAt(pivotX-fullOffX, pivotZ-fullOffZ);
-    const lift = promoRecording || titan ? 0 : Math.min(4.5, Math.max(0, ridge-player.y-6)*.42);
-    ridgeLift += (lift-ridgeLift)*Math.min(1,dt*3);
-    _camTargetVec.set(player.x, player.y + 3.0 + ridgeLift, player.z);
+    _camTargetVec.set(player.x, player.y + 3.0, player.z);
     camLook.lerp(_camTargetVec, Math.min(1, 11 * dt));
     camera.lookAt(camLook);
 
@@ -4359,18 +4324,19 @@
       wireDbg("dbg-super", () => {
         addSuperCharge(100);
       });
-      wireDbg("dbg-mountain", () => {
+      wireDbg("dbg-skyline", () => {
         dbgPanel.hidden = true;
-        player.x = 92;
-        player.z = 11;
-        camYaw = .14;
-        player.y = world.mountainFloorAt(player.x, player.z);
+        const lot = world.skylineLot(2, 0);
+        player.x = 96 + (lot & 1 ? 14.5 : -14.5);
+        player.z = lot & 2 ? 6 : -6;
+        camYaw = lot & 2 ? Math.PI : 0;
+        player.y = 0.2;
         player.vx = player.vy = player.vz = 0;
         player.climbing = false;
         player.climbBuilding = null;
         player.standingBuilding = null;
         player.grounded = true;
-        player.facing = Math.PI;
+        player.facing = camYaw + Math.PI;
         world.updateStreaming(player.x, player.z, 0, 0);
       });
       wireDbg("dbg-spin", () => {
@@ -4388,7 +4354,7 @@
         const [x, z] = districts[debugDistrictIndex++ % districts.length];
         player.x = x;
         player.z = z;
-        player.y = world.mountainFloorAt(x, z);
+        player.y = 0.2;
         player.vx = player.vy = player.vz = 0;
         player.climbing = false;
         player.climbBuilding = null;
@@ -4729,9 +4695,6 @@
         const bx = Math.sin(player.facing);
         const bz = Math.cos(player.facing);
         const beamLen = 28;
-        for (let distance = 3; distance <= beamLen; distance += 3) {
-          if (smashMountain(player.x + bx * distance, player.y + 2, player.z + bz * distance, 2.2, 1.8)) { skill("beam", true); break; }
-        }
         // Slice buildings in beam path
         for (let i = 0; i < world.activeBuildings.length; i++) {
           const b = world.activeBuildings[i];

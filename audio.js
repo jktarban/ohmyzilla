@@ -236,6 +236,16 @@ class KaijuAudio {
     });
   }
 
+  playRoofStomp() {
+    // A jab or chain reaction just before touchdown must not swallow the impact.
+    const now = performance.now();
+    if (now - this._lastRoofAt < 90) return;
+    this._lastRoofAt = now;
+    this.playBuffer("roof-stomp", {
+      pitch: .94 + Math.random() * .04, gainScale: 1.8, maxVoices: 2, duckSec: .5,
+    });
+  }
+
   playLayerSmash(combo = 1, isStomp = false) {
     const now = performance.now();
     if (this._lastSmashAt && now - this._lastSmashAt < 110) return;

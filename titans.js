@@ -525,7 +525,7 @@
     }
 
     impact(boss, x, z, radius, damage, player, world) {
-      const y = world.mountainFloorAt(x, z);
+      const y = 0.2;
       boss.slamSquash = 1.0;
       this.callbacks.onTitanImpact?.(x, y, z, radius, boss.spec.color);
       if (Math.hypot(player.x - x, player.z - z) < radius && player.y < y + 3.2) {
@@ -625,7 +625,7 @@
       else if (id === "abyss_stalker") radius = 3.7;
       const progress = 1 - Math.min(1, Math.max(0, boss.timer) / boss.spec.windup);
       const pulse = 1 + Math.sin(time * 24) * 0.05 * progress;
-      this.marker.position.set(x, world.mountainFloorAt(x, z) + 0.1, z);
+      this.marker.position.set(x, 0.2 + 0.1, z);
       this.marker.scale.setScalar(radius * pulse);
       this.marker.material.opacity = 0.45 + 0.48 * progress;
       this.marker.visible = true;
@@ -690,11 +690,11 @@
         boss.stepDustTimer -= dt;
         if (boss.stepDustTimer <= 0) {
           boss.stepDustTimer = id === "crag_titan" ? 0.48 : 0.34;
-          this.callbacks.onTitanStep?.(boss.x, world.mountainFloorAt(boss.x, boss.z) + 0.2, boss.z, spec.radius * 0.45);
+          this.callbacks.onTitanStep?.(boss.x, 0.2 + 0.2, boss.z, spec.radius * 0.45);
         }
       }
 
-      const floor = world.mountainFloorAt(boss.x, boss.z);
+      const floor = 0.2;
       const hoverBob = spec.altitude
         ? Math.sin(time * (id === "solar_moth" ? 5.5 : 3.6)) * (boss.phase === "recover" ? 0.45 : 1.15)
         : 0;

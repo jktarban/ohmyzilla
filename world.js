@@ -89,13 +89,13 @@
   function getChunkBiome(cx, cz) {
     // Keep immediate starting city center as city; form organic Lake and Forest/Soil biomes beyond!
     if (cx === -1 && (cz === -1 || cz === -2)) return "airport";
-    if ((cx === 2 && cz === 0) || (cx === 2 && cz === -1)) return "mountain";
+    if ((cx === 2 && cz === 0) || (cx === 2 && cz === -1)) return "city";
     if (Math.abs(cx) <= 1 && Math.abs(cz) <= 1) return "city";
     // Guarantee an accessible scenic Lake just west of downtown!
     if ((cx === -2 && cz === 0) || (cx === -2 && cz === 1)) return "lake";
     const wave = Math.sin(cx * 0.45 + cz * 0.2) + Math.cos(cz * 0.42 - cx * 0.25);
     if (wave < -0.58) return "lake";
-    if (wave > 1.45 && (cx !== 2 || cz !== 2)) return "mountain";
+    if (wave > 1.45 && (cx !== 2 || cz !== 2)) return "city";
     if (wave > 0.45) return "nature";
     return "city";
   }
@@ -144,58 +144,6 @@
       sitePads.set(kind, VoxelToon.buildVoxelGeometry(boxes));
     }
     return sitePads.get(kind);
-  }
-
-  // Nine persistent damage bits, with two contour steps per breakable band.
-  // Each column reaches the ground, so removing a band cannot leave floating rock.
-  const mountainTerraces = Array.from({length: 9}, () => ({ boxes: [] }));
-  const mountainHeights = new Uint8Array(24 * 24);
-  const alpine = [0x538644, 0x70a450, 0x687e70, 0x59677a, 0x728196,
-    0x8898ad, 0x9aacbe, 0xc6ddeb, 0xe1f5ff, 0xfffaff];
-  for (let row = 0; row < 24; row++) {
-    const z = 2*row - 23;
-    for (let col = 0; col < 24; col++) {
-      const x = 2*col - 23;
-      // A sharp summit, a broken western spur and a lower eastern shoulder.
-      const u = x+7, v = z+7;
-      const ridge = Math.max(
-        10.7 - Math.hypot(u+.33*v, v*.9)*.59,
-        7.3 - Math.hypot((x+15)*1.35, z-1)*.61,
-        5.6 - Math.hypot((x-2)*.8, z+12)*.57);
-      const spur = Math.max(8.25 - Math.hypot(x-13, z-11+.36*(x-13))*.61,
-        5.6 - Math.hypot(x-5, (z-14)*1.2)*.58);
-      const east = spur > ridge;
-      const noise = Math.sin(2.3*x+z)*.55 + Math.cos(x-.63*z)*.43;
-      const level = Math.min(east ? 8 : 10, Math.floor(Math.max(spur,ridge)+noise),
-        2*Math.min(col,row,23-col,23-row));
-      if (level <= 0) continue;
-      mountainHeights[row*24+col] = level | (east ? 16 : 0);
-      for (let i = 0; i*2 < level; i++) {
-        const terrace = mountainTerraces[(east ? 5 : 0)+i];
-        const step = Math.min(level, 2*i+2);
-        const top = step * 2;
-        // Streaks of snow reach into shaded gullies.
-        const color = alpine[step >= 6 && noise < -.3 ? Math.min(9,step+1) : step-1];
-        const boxes = terrace.boxes;
-        const last = boxes[boxes.length-1];
-        if (last && last.z === z && last.h === top && last.color === color && last.x+last.w/2 === x-1) {
-          last.x++;
-          last.w += 2;
-        } else {
-          boxes.push({x, z, y: top/2, w: 2, d: 2, h: top, color});
-        }
-      }
-    }
-  }
-  let mountainGeometries;
-  function getMountainGeometries() {
-    if (!mountainGeometries) {
-      mountainGeometries = mountainTerraces.map(t => VoxelToon.buildVoxelGeometry(
-        // Inset higher layers by millimetres to avoid coplanar cliff faces.
-        t.boxes.map(b => ({...b, w:b.w-b.h*.001, d:b.d-b.h*.001}))
-      ));
-    }
-    return mountainGeometries;
   }
 
   const sportTypes = ["baseball", "soccer", "football", "tennis", "basketball", "track"];
@@ -408,7 +356,6 @@
 
       this.chunks = new Map(); // "cx,cz" -> chunk object
       this.buildingRecords = new Map(); // buildingKey -> { destroyedLayers: Set<number>, flattened: bool }
-      this.mountainDamage = new Map(); // chunk key -> bit mask of removed terraces
       this.destroyedTrees = new Set(); // treeKey
       this.destroyedProps = new Set(); // propKey (bridges, fountains, fuel, benches, lamps, hydrants, bus-stops)
       this.collectedRides = new Set(); // rideKey
@@ -705,6 +652,10 @@
       }
     }
 
+    skylineLot(cx, cz) {
+      return Math.abs(cx)<=1 && Math.abs(cz)<=1 ? 3 : hash2D(cx, cz, 809) % 4;
+    }
+
     loadChunk(cx, cz, initiallyVisible) {
       const key = this.chunkKey(cx, cz);
       if (this.chunks.has(key)) return;
@@ -724,7 +675,7 @@
         biome === "airport" ? airportGround(cz === -2)
           : biome === "lake"
           ? getSharedLakeGroundGeometry()
-          : biome === "nature" || biome === "mountain"
+          : biome === "nature"
           ? getSharedNatureGroundGeometry()
           : getSharedChunkGroundGeometry(),
         VoxelToon.getToonVertexMaterial()
@@ -829,6 +780,15 @@
         buildings.push(building);
       };
 
+      // Reserve a tower independently of prop and park RNG. Reuse the normal
+      // building pipeline so climbing, layer collapse and rubble all persist.
+      const skylineSeed = hash2D(cx, cz, 809);
+      const towerHeight = IS_MOBILE ? 8 : 14 + skylineSeed % 5;
+      const addTower = (lx, lz, width) => {
+        addBuilding(`b:${cx}:${cz}:skyline`, {theme:"skyscraper", lx, lz, w:width, d:width},
+          towerHeight, THEME_PALETTES.skyscraper, skylineSeed % 100);
+      };
+
       if (biome === "airport") {
         const north = cz === -2;
         addProp(`p:${cx}:${cz}:airliner:0`, "airliner", 8, -9, Math.PI / 2);
@@ -836,7 +796,8 @@
         const theme = north ? "control-tower" : "terminal";
         const spec = north ? { theme, lx: 19, lz: -16, w: 5, d: 6 }
           : { theme, lx: 18, lz: 0, w: 8, d: 18 };
-        addBuilding(`b:${cx}:${cz}:${theme}`, spec, north ? 4 : 2, THEME_PALETTES[theme], 0);
+        addBuilding(`b:${cx}:${cz}:${theme}`, spec, north ? towerHeight : 2, THEME_PALETTES[theme], 0);
+        if (!north) addTower(19, -16, 6);
         this.worldGroup.add(group);
         this.chunks.set(key, { cx, cz, wx, wz, group, buildings, trees, props, rides, biome });
         return;
@@ -846,6 +807,7 @@
       if (biome === "lake") {
         // Translucent shimmering water surface at y = 0.02 so Zilla & enemies visibly wade/submerge inside!
         group.add(createLakeWaterSurfaceMesh());
+        addTower(18, -18, 8);
 
         // Floating smashable voxel sailboats!
         for (let b = 0; b < 3; b++) {
@@ -864,7 +826,6 @@
         addProp(`p:${cx}:${cz}:rock1`, "boulder", 17, 15, 1.2);
         const shoreCorners = [
           [-20, -19],
-          [19, -19],
           [-19, 19],
           [20, 19],
           [-20, -5],
@@ -896,27 +857,10 @@
         return;
       }
 
-      if (biome === "mountain") {
-        const damage = this.mountainDamage.get(key) || 0;
-        const terraces = getMountainGeometries().map((geometry, i) => {
-          if (damage & (1 << i)) return null;
-          const mesh = new THREE.Mesh(geometry, VoxelToon.getToonVertexMaterial());
-          mesh.receiveShadow = true;
-          group.add(mesh);
-          return mesh;
-        });
-        addProp(`p:${cx}:${cz}:trailrock`, "stunt", 0, 0, 0, "rock");
-        addProp(`p:${cx}:${cz}:trailbench`, "bench", 10, -10);
-        this.worldGroup.add(group);
-        this.chunks.set(key, { cx, cz, wx, wz, group, buildings, trees, props, rides, biome, terraces });
-        return;
-      }
-
-      // --- NATURE / FOREST / SOIL BIOME (Pure soil, grass, dense trees, boulders, logs, optional cabin!) ---
       if (biome === "nature") {
         // Optional rustic 2-layer wooden cabin / barn in ~30% of forest chunks
         if (rand() < 0.3) {
-          const lx = (rand() < 0.5 ? -1 : 1) * 13;
+          const lx = 13;
           const lz = (rand() < 0.5 ? -1 : 1) * 13;
           const bKey = `b:${cx}:${cz}:cabin`;
           const totalLayers = 2;
@@ -968,6 +912,7 @@
           const tx = (rand() * 2 - 1) * (CHUNK_SIZE * 0.44);
           const tz = (rand() * 2 - 1) * (CHUNK_SIZE * 0.44);
           // Keep dirt trails & cabin footprint clear
+          if (Math.abs(tx+11)<7 && Math.abs(tz+11)<7) continue;
           if (Math.abs(tx) < 3.6 || Math.abs(tz) < 3.6) continue;
           if (buildings.length > 0 && Math.hypot(wx + tx - buildings[0].x, wz + tz - buildings[0].z) < 6.5) continue;
           const treeKey = `t:${cx}:${cz}:nat${t}`;
@@ -993,12 +938,14 @@
         for (let p = 0; p < 6; p++) {
           const px = (rand() * 2 - 1) * (CHUNK_SIZE * 0.42);
           const pz = (rand() * 2 - 1) * (CHUNK_SIZE * 0.42);
+          if (Math.abs(px+11)<7 && Math.abs(pz+11)<7) continue;
           if (Math.abs(px) < 3.6 || Math.abs(pz) < 3.6) continue;
           if (buildings.length > 0 && Math.hypot(wx + px - buildings[0].x, wz + pz - buildings[0].z) < 6.5) continue;
           const kind = p % 2 === 0 ? "boulder" : "log";
           addProp(`p:${cx}:${cz}:nat${p}`, kind, px, pz, rand() * Math.PI);
         }
 
+        addTower(-11, -11, 9);
         this.worldGroup.add(group);
         this.chunks.set(key, { cx, cz, wx, wz, group, buildings, trees, props, rides, biome: "nature", natureBiome: true });
         return;
@@ -1023,7 +970,12 @@
         [14.5, 14.5],
       ];
 
+      const skylineLot = this.skylineLot(cx, cz);
       quadOffsets.forEach(([qx, qz], qIdx) => {
+        if (qIdx === skylineLot) {
+          addTower(qx, qz, 10);
+          return;
+        }
         const siteSeed = hash2D(cx, cz, qIdx + 703);
         let site;
         if (cx === 0 && cz === 1 && qIdx < 2) site = qIdx === 0 ? "construction" : "police";
@@ -1074,7 +1026,7 @@
           return;
         }
         const residential = (cx === 1 && cz === 0) || ((cx !== 0 || cz !== 0) && hash2D(cx, cz, 401) % 6 === 0);
-        const isPark = (cx === 0 && cz === 0 && qIdx === 3) || (!(cx === 0 && cz === 0) && rand() < 0.18);
+        const isPark = (cx !== 0 || cz !== 0) && rand() < 0.18;
         if (isPark) {
           // Lush green voxel park plaza with central Fountain, Benches, and Trees!
           const grassGeom = VoxelToon.buildVoxelGeometry([
@@ -1389,59 +1341,6 @@
         }
       }
       return false;
-    }
-
-    // Remove the nearest exposed terrace in reach. Each terrace reaches
-    // the ground, so removing an outer tier leaves a solid, narrower peak.
-    breakMountainAt(x, y, z, radius, verticalReach) {
-      let closest = Infinity;
-      let hitChunk, hitKey, hitIndex, hitX, hitY, hitZ, hitColor;
-      for (const [key, chunk] of this.chunks) {
-        if (!chunk.terraces || !chunk.group.visible) continue;
-        if (Math.abs(x - chunk.wx) > CHUNK_SIZE / 2 + radius ||
-            Math.abs(z - chunk.wz) > CHUNK_SIZE / 2 + radius) continue;
-        for (let i = chunk.terraces.length - 1; i >= 0; i--) {
-          if (!chunk.terraces[i]) continue;
-          for (const box of mountainTerraces[i].boxes) {
-            const tx = chunk.wx + box.x, tz = chunk.wz + box.z;
-            const px = Math.max(tx - box.w/2, Math.min(tx + box.w/2, x));
-            const pz = Math.max(tz - 1, Math.min(tz + 1, z));
-            const dy = Math.max(0, y - box.h, -y);
-            const distance = (x - px) ** 2 + (z - pz) ** 2;
-            if (dy > verticalReach || distance > radius*radius || distance >= closest) continue;
-            closest = distance;
-            hitKey = key;
-            hitChunk = chunk;
-            hitIndex = i;
-            hitX = px;
-            hitY = Math.min(box.h, Math.max(.2, y));
-            hitZ = pz;
-            hitColor = box.color;
-          }
-        }
-      }
-      if (!hitChunk) return null;
-      hitChunk.group.remove(hitChunk.terraces[hitIndex]);
-      hitChunk.terraces[hitIndex] = null;
-      this.mountainDamage.set(hitKey, (this.mountainDamage.get(hitKey) || 0) | (1 << hitIndex));
-      return { x: hitX, y: hitY, z: hitZ, color: hitColor };
-    }
-
-    mountainFloorAt(x, z) {
-      const cx = Math.floor((x + CHUNK_SIZE / 2) / CHUNK_SIZE);
-      const cz = Math.floor((z + CHUNK_SIZE / 2) / CHUNK_SIZE);
-      if (getChunkBiome(cx, cz) !== "mountain") return 0.2;
-      const lx = x - cx * CHUNK_SIZE;
-      const lz = z - cz * CHUNK_SIZE;
-      const cell = mountainHeights[Math.floor((lz+24)/2)*24 + Math.floor((lx+24)/2)];
-      if (!cell) return .2;
-      const damage = this.mountainDamage.get(this.chunkKey(cx, cz)) || 0;
-      const start = cell & 16 ? 5 : 0;
-      const level = cell & 15;
-      for (let i = (level-1) >> 1; i >= 0; i--) {
-        if (!(damage & (1 << (start+i)))) return 2 * Math.min(level, 2*i+2);
-      }
-      return .2;
     }
 
     isInWater(x, z) {

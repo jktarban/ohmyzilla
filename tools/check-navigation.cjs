@@ -54,29 +54,49 @@ for (const mobile of [true, false]) {
 }
 console.log("Hidden and cleared districts, landmarks, roll pairs and fallback requests verified.");
 
-// Compare the generated contours and floor before and after removing each band.
-{
-  const window = {};
-  vm.runInNewContext(source.replace("  window.CityWorld =", "  window.bands = mountainTerraces; window.CityWorld ="), {window, VoxelToon:{}});
-  const world = Object.create(window.CityWorld.prototype);
-  world.mountainDamage = new Map();
-  const chunk = {wx:96,wz:0,group:{visible:true,remove(){}},terraces:window.bands.slice()};
-  world.chunks = new Map([["2,0",chunk]]);
-  for (let n=0; n<=9; n++) {
-    let peak = 0, px, pz;
-    for (let x=-23;x<24;x+=2) for (let z=-23;z<24;z+=2) {
-      let top = .2;
-      for (const band of chunk.terraces) if (band) for (const box of band.boxes) {
-        if (box.z===z && Math.abs(x-box.x)<box.w/2) top = Math.max(top,box.h);
-      }
-      assert.equal(world.mountainFloorAt(x+96,z),top);
-      if (top>peak) { peak=top; px=x+96; pz=z; }
-    }
-    if (!n) assert.equal(peak,20);
-    if (n<9) assert.ok(world.breakMountainAt(px,peak,pz,.5,1));
-    else assert.equal(peak,.2);
-  }
-  world.chunks.clear();
-  assert.equal(world.mountainFloorAt(89,-7),.2);
-  console.log("Mountain contours, all nine damage bits and unloaded floor verified.");
+// Stub rendering only. Exercise actual chunk generation and persisted layer IDs.
+class Node {
+  position = {set(){}};
+  rotation = {};
+  scale = {setScalar(){},set(){}};
+  add(){}
+  remove(){}
 }
+for (const mobile of [false,true]) {
+  const THREE = {Group:Node,Mesh:Node,MeshToonMaterial:Node,BoxGeometry:Node};
+  const VoxelToon = new Proxy({IS_MOBILE:mobile}, {
+    get: (obj,key) => obj[key] ?? (()=>new Node())
+  });
+  const window = {VoxelToon};
+  vm.runInNewContext(source,{window,THREE,VoxelToon});
+  const world = Object.assign(Object.create(window.CityWorld.prototype),{
+    chunks:new Map(),buildingRecords:new Map(),destroyedTrees:new Set(),destroyedProps:new Set(),
+    stats:{layersDestroyed:0,buildingsDestroyed:0},worldGroup:new Node()
+  });
+  const types = new Set();
+  for (let x=-12;x<=12;x++) for (let z=-12;z<=12;z++) {
+    const key = world.chunkKey(x,z);
+    const reload = () => {
+      world.chunks.delete(key);
+      world.loadChunk(x,z,true);
+      return world.chunks.get(key);
+    };
+    const chunk = reload();
+    types.add(chunk.biome);
+    const tower = chunk.buildings.find(b=>b.theme==="control-tower" || b.key.endsWith(":skyline"));
+    assert.ok(tower,key);
+    const height = tower.layers.length;
+    assert.ok(mobile ? height===8 : height>=14 && height<=18);
+    if (x===2 && (z===0 || z===-1)) assert.equal(chunk.biome,"city");
+    if (x===0 && z===0) {
+      world.destroyBuildingLayer(tower,height-1);
+      const restored = reload().buildings.find(b=>b.key===tower.key);
+      assert.equal(restored.layers.length,height-1);
+      while(restored.layers.length) world.destroyBuildingLayer(restored,0);
+      assert.ok(reload().buildings.find(b=>b.key===tower.key).flattened);
+    }
+    world.chunks.delete(key);
+  }
+  assert.deepEqual([...types].sort(),["airport","city","lake","nature"]);
+}
+console.log("Skyline coverage verified across 625 chunks per device profile and persisted destruction.");

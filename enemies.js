@@ -485,7 +485,7 @@
       enemy.x += enemy.vx * dt;
       enemy.z += enemy.vz * dt;
       enemy.launchVy -= 22 * dt;
-      enemy.y = Math.max(world.mountainFloorAt(enemy.x, enemy.z), enemy.y + enemy.launchVy * dt);
+      enemy.y = Math.max(0.2, enemy.y + enemy.launchVy * dt);
       const angle = (1 - Math.max(0, enemy.launchTime) / LAUNCH_DURATION) * Math.PI * 2;
       const sin = Math.sin(angle);
       const cos = Math.cos(angle);
@@ -744,7 +744,7 @@
         enemy.chargeTime -= dt;
         enemy.x += enemy.vx * dt;
         enemy.z += enemy.vz * dt;
-        enemy.y = world.mountainFloorAt(enemy.x, enemy.z);
+        enemy.y = 0.2;
         enemy.group.position.set(enemy.x, enemy.y + Math.abs(Math.sin(enemy.walkPhase)) * 0.45, enemy.z);
         enemy.group.rotation.x = 0;
         this.animateCreatureRig(enemy, dt, time, i, true, "charge");
@@ -1063,7 +1063,7 @@
             }
           }
 
-          const groundBaseY = world && world.isInWater(e.x, e.z) ? -0.85 : world.mountainFloorAt(e.x, e.z);
+          const groundBaseY = world && world.isInWater(e.x, e.z) ? -0.85 : 0.2;
           e.y = groundBaseY;
           const faceYaw = Math.atan2(dx, dz);
           e.group.rotation.y = faceYaw;
