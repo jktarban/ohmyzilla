@@ -1364,6 +1364,10 @@
   }
 
   function progressMission(type, amount = 1) {
+    // A separate flatten during the first clear banner belongs to the next building goal.
+    if (missionTransitioning && missionIdx === 1 && type === "buildings" && amount > 0) {
+      startNextMission();
+    }
     if (!currentMission || missionTransitioning || currentMission.type !== type) return;
     if (!currentMission.count) stageEvent("first-progress");
     if (currentMission.idle >= 10) {

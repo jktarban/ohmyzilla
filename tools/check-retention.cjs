@@ -41,12 +41,24 @@ const sim = {
 vm.runInNewContext(section("const opening =", "const evolution =")+
   section("const MISSION_POOL =", "  function updateMissionHUD()")+
   section("function progressMission(", "// --- Explosive Fuel")+
-  'this.next=()=>{startNextMission();return currentMission;}',sim);
+  `this.inspect = () => [missionIdx, currentMission.count, missionTransitioning];
+   this.next = () => { startNextMission(); return currentMission; };
+   this.reset = () => { missionIdx = 0; };`, sim);
+sim.next();
+sim.progressMission("buildings");
+sim.progressMission("cars");
+assert.deepEqual([...sim.inspect()], [1,1,true]);
+sim.progressMission("buildings");
+assert.deepEqual([...sim.inspect()], [2,1,false], "rapid second flatten must earn mission credit");
+sim.progressMission("buildings");
+sim.progressMission("buildings");
+assert.deepEqual([...sim.inspect()], [2,2,true]);
+sim.reset();
 for(const quota of [1,2,2,3,3,6,4,2,2,3,7,4]){
   const mission=sim.next();
   assert.equal(mission.target,quota);
   sim.progressMission(mission.type,quota);
-  sim.progressMission(mission.type,quota);
+  if (sim.inspect()[0] !== 1) sim.progressMission(mission.type,quota);
 }
 assert.deepEqual(rewards,["power","power","power","power",20,"power"]);
 console.log("Jab recovery, mission quotas and one-time clear rewards verified.");
