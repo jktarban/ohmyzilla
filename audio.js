@@ -306,6 +306,18 @@ class KaijuAudio {
     });
   }
 
+  playReelTick(beat) {
+    const lock = beat === 7 || beat === 9;
+    this.playBuffer(lock ? "heart-pickup" : "climb", {
+      pitch: .95 + beat * .075, gainScale: lock ? .48 : .29, maxVoices: 2,
+    });
+  }
+
+  playReelWin() {
+    this.playBuffer("ride-pickup", { pitch: 1.17, gainScale: .76, maxVoices: 1, duckSec: .38 });
+    this.playBuffer("heart-pickup", { pitch: 1.56, gainScale: .55, maxVoices: 3 });
+  }
+
   playHeartPickup(golden = false) {
     this.playBuffer("heart-pickup", {
       pitch: golden ? 1.18 : 1.0,

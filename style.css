@@ -1029,61 +1029,35 @@ body {
   transition: none;
 }
 
-/* Invisible native hit targets match the 480 × 174 power artwork in run-card.js. */
-.canvas-ui > #evolution { opacity: 0; }
+/* Non-interactive bounds for the WebGL reward reels. */
 #evolution:not([hidden]) {
   position: absolute;
-  z-index: 14;
   left: 50%;
-  bottom: max(15%, 82px);
+  bottom: max(84px, 14vh);
   transform: translateX(-50%);
-  width: min(96vw, 510px, calc((100vh - 186px) * 2.6));
-  aspect-ratio: 480 / 174;
-  display: flex;
-  padding: 0;
-  box-sizing: border-box;
-  align-items: flex-end;
+  width: min(224px, 49vw, 40vh);
+  aspect-ratio: 300 / 135;
   pointer-events: none;
+  opacity: 0;
 }
-#evolution strong { position: absolute; top: 0; }
-#evolution button {
-  width: 32.91667%;
-  height: 62%;
-  padding: 0;
-  border: none;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: pointer;
+@media (orientation: portrait) {
+  #evolution:not([hidden]) { bottom: max(123px, 15vh); }
 }
-#evolution button:first-of-type { margin-left: 0.625%; }
-@media (hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait) {
-  #evolution:not([hidden]) {
-    bottom: max(120px, 15vh);
-    width: min(96vw, 510px, max(290px, calc((100vh - 220px) * 2.6)));
-  }
+@media (orientation: landscape) and (max-height: 460px) {
+  #evolution:not([hidden]) { bottom: 62px; width: min(32vw, 175px); }
 }
 @media (max-height: 339px) and (orientation: landscape) {
-  #evolution:not([hidden]) {
-    width: min(94vw, 410px, max(275px, calc((100vh - 197px) * 2.6)));
-    bottom: 106px;
-  }
+
   .joystick-ring:not(.active) { width: 78px; height: 78px; bottom: 18px; }
   .action-pad { bottom: 18px; }
 }
 @media (max-height: 299px) and (orientation: landscape) {
-  #evolution:not([hidden]) {
-    width: min(94vw, 396px);
-    aspect-ratio: 480 / 66;
-    bottom: 89px;
-  }
-  #evolution button { height: 100%; }
+
   .action-pad { bottom: 12px; }
   .action-pad .action-btn { width: 60px; height: 60px; }
   .joystick-ring:not(.active) { width: 62px; height: 62px; bottom: 12px; }
 }
-#game:has(#evolution:not([hidden])) .debug-menu { visibility: hidden; }
 
-/* Keep the return action above the stationary upgrade choices. */
 #return-city:not([hidden]) {
   position: absolute;
   z-index: 13;
@@ -1102,10 +1076,10 @@ body {
   cursor: pointer;
   touch-action: manipulation;
 }
+
 #game:has(#evolution:not([hidden])) #return-city:not([hidden]) {
   bottom: auto;
-  top: 33%;
-  max-width: 50vw;
+  top: 32%;
 }
 #return-city:active { box-shadow: 0 1px #111827; }
 @media (orientation: portrait) {
@@ -1123,25 +1097,14 @@ body {
   .mission-pill { gap: 3px; padding-inline: 4px; }
   .stat-group { gap: 4px; padding-inline: 5px; }
 }
-@media (orientation: portrait) {
-  #evolution:not([hidden]) { bottom: max(152px, 16vh); }
-}
+
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 610px) {
-  #evolution:not([hidden]) {
-    left: calc(50% - 22px);
-    width: min(430px, calc(100vw - 336px));
-    bottom: max(34px, env(safe-area-inset-bottom));
-    aspect-ratio: 480 / 66;
-  }
-  #evolution button { height: 100%; }
+
   .controls-hint { bottom: 6px; }
 }
-@media (orientation: landscape) and (max-height: 460px) and (min-width: 721px) and (hover: hover) and (pointer: fine) {
-  #evolution:not([hidden]) { left: 50%; bottom: 72px; }
-}
+
 @media (orientation: landscape) and (max-height: 460px) and (max-width: 609px) {
-  #evolution:not([hidden]) { width: min(94vw, 380px); aspect-ratio: 480 / 66; }
-  #evolution button { height: 100%; }
+
   .joystick-ring:not(.active) { width: 78px; height: 78px; bottom: 16px; }
 }
 

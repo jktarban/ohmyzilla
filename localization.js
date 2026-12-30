@@ -25,7 +25,7 @@ Smash a building|Détruis un immeuble|Abbatti un edificio|Zerstöre ein Haus|Der
 +{0}% charge|+{0}% charge|+{0}% carica|+{0}% Ladung|+{0}% carga|+{0}% şarj|+{0}% carga|+{0}% заряд|充能 +{0}%|充填 +{0}%|충전 +{0}%
 Max level|Niv. max|Liv. max|Max. Stufe|Nivel máx.|En yüksek|Nível máx.|Макс. ур.|已满级|最大レベル|최고 레벨
 Auto retry|Relance auto|Riprova auto|Auto-Neustart|Reintento auto|Oto tekrar|Reinício auto|Автоповтор|自动重试|自動リトライ|자동 재시도
-Choose a power|Choisis un pouvoir|Scegli un potere|Wähle eine Kraft|Elige un poder|Bir güç seç|Escolha um poder|Выбери силу|选择能力|能力を選択|능력 선택
+POWER UP!|BONUS !|POTENZIAMENTO!|POWER-UP!|¡MEJORA!|GÜÇLENDİRME!|MELHORIA!|УСИЛЕНИЕ!|强化！|パワーアップ！|파워 업!
 Power jab|Poing puissant|Pugno potente|Krafthieb|Puño potente|Güçlü yumruk|Soco forte|Мощный удар|重拳|強打|강펀치
 Tail reach|Queue allongée|Coda lunga|Langer Schwanz|Cola larga|Uzun kuyruk|Cauda longa|Длинный хвост|长尾横扫|しっぽ拡大|꼬리 범위 증가
 Faster super|Super rapide|Super veloce|Turbo-Super|Súper rápido|Hızlı süper|Super rápido|Быстрый супер|快速充能|必殺加速|필살기 가속

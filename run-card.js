@@ -5,7 +5,7 @@
 window.createRunCard = function (sprite, begin, density) {
   const ink = "#10192d";
   const cream = "#fff9e5";
-  const touch = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
+
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rays = sprite(31);
   const board = sprite(32);
@@ -347,10 +347,12 @@ window.createRunCard = function (sprite, begin, density) {
     button.addEventListener("pointercancel", () => { pressed = null; });
   }
   window.addEventListener("pointerup", () => { pressed = null; });
-  // The power picker uses the same ink, font, and spring as the run card.
-  // Its three independent sprites share their positions with live HTML buttons.
-  const powerTitle = sprite(24);
-  const choices = [sprite(25), sprite(25), sprite(25)];
+  // Three vertical strips scroll via texture coordinates. The fourth cell
+  // duplicates the first so the strip can wrap without sampling a seam.
+  const cabinet = sprite(24);
+  const strips = [sprite(25), sprite(25), sprite(25)];
+  const banner = sprite(26);
+  const sparkles = Array.from({length: 8}, () => sprite(27));
   const powerColors = [
     ["#fff89d", "#ffb724", "#e86d18"],
     ["#b5ff79", "#41dc78", "#119866"],
@@ -361,142 +363,89 @@ window.createRunCard = function (sprite, begin, density) {
     "M-26 10 Q-2 16 17 -16 L19 -4 L28 -6 L21 4 L24 10 L14 10 Q0 26 -26 10Z",
     "M2 -22 L-17 3 L-4 3 L-9 22 L18 -6 L5 -6 L12 -22Z",
   ];
-  let powerStart = 0, powerX, powerY, powerUnit, powerRoot, compact;
-  const powerButtons = document.querySelectorAll("#evolution button");
-  const offsets = [0, 0, 0];
-  let hot = null, down = null;
-  for (const button of powerButtons) {
-    button.addEventListener("pointerenter", () => { hot = button; });
-    button.addEventListener("pointerleave", () => { hot = null; });
-    button.addEventListener("pointerdown", () => { down = button; });
-    button.addEventListener("lostpointercapture", () => { down = null; });
-    button.addEventListener("pointerup", () => { down = null; });
-  }
-
-  function drawPowerChoice(mesh, button, i) {
-    const ctx = begin(mesh, 158, compact ? 65 : 110);
-    const [light, main, dark] = powerColors[i];
-    const effect = button.dataset.effect;
-    const name = (touch.matches ? "" : (i + 1) + "  ") + button.textContent;
-    if (compact) {
-      rect(ctx, 5, 8, 148, 54, 12, ink, 4);
-      rect(ctx, 5, 4, 148, 54, 12, gradient(ctx, 4, 54, light, main), 4);
-      text(ctx, name, 79, 19, 21, 134, ink);
-      rect(ctx, 19, 32, 120, 21, 9, ink);
-      text(ctx, effect, 79, 42, 17, 108, cream);
-      return;
-    }
-    rect(ctx, 5, 15, 148, 91, 18, ink, 5);
-    rect(ctx, 5, 9, 148, 91, 18, dark, 5);
-    rect(ctx, 8, 10, 142, 82, 14, gradient(ctx, 10, 76, light, main));
-    rect(ctx, 14, 13, 130, 6, 3, "#ffffffa8");
-    ctx.save();
-    ctx.translate(79, 33);
-    ctx.scale(0.75, 0.67);
-    ctx.rotate(-0.11);
-    path(ctx, "M-48 5 L-28 -2 L-39 -17 L-14 -10 L-3 -28 L9 -11 L39 -20 L29 -3 L49 5 L22 10 L25 21 L-14 18 L-42 22 L-27 9Z", "#fffbd9", 4);
-    path(ctx, emblems[i], ["#ff5845", "#159d5c", "#ffde25"][i], 5);
-    if (i === 0) {
-      path(ctx, "M-13 -12 L-11 -3 M-4 -13 L-2 -4 M5 -12 L7 -4 M-11 10 L11 10", ink, 2.5);
-      rect(ctx, -7, 12, 14, 4, 1, "#fffbd9");
-    }
-    if (i === 1) path(ctx, "M-11 8 L-8 0 L-3 6 L2 -6 L7 1 L12 -13 L15 -6", "#40e7ff", 3);
-    ctx.restore();
-    text(ctx, name, 79, 65, 20, 134, ink);
-    rect(ctx, 25, 77, 108, 20, 9, ink);
-    text(ctx, effect, 79, 87, 15, 96, cream);
-  }
+  let powerRoot, px, py, scale, painted = -1;
 
   function showPowers(element, bounds) {
-    if (powerRoot !== element) powerStart = performance.now();
     powerRoot = element;
-    compact = bounds.height < bounds.width * 0.2;
-    powerUnit = bounds.width / 480;
-    powerX = bounds.x + bounds.width / 2;
-    powerY = bounds.y;
-    const ctx = begin(powerTitle, 490, 78);
-    powerTitle.visible = !compact;
-
-    ctx.translate(245, 31);
-    ctx.rotate(-0.017);
-    const title = element.querySelector("strong").textContent;
-    text(ctx, title, 0, 3, 36, 348, cream, 13);
-    text(ctx, title, 0, 0, 36, 348, gradient(ctx, -16, 34, "#fffba4", "#ffaf00"), 7);
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(side * 207, 4);
-      ctx.rotate(side * 0.26);
-      path(ctx, "M0 -22 L5 -6 L20 0 L5 5 L0 22 L-5 5 L-20 0 L-5 -6Z", "#fff06b", 6);
-      ctx.restore();
+    px = bounds.x + bounds.width / 2;
+    py = bounds.y + bounds.height / 2;
+    scale = bounds.width / 300;
+    painted = -1;
+    const frame = begin(cabinet, 300, 92);
+    rect(frame, 5, 7, 290, 80, 20, "#9b3867", 6);
+    rect(frame, 6, 4, 288, 76, 19, gradient(frame, 4, 76, "#fff69a", "#ff8c19"), 5);
+    rect(frame, 22, 10, 256, 64, 12, ink);
+    for (let j=0; j<4; j++) for (const x of [14,286]) {
+      rect(frame,x-4,15+j*15,8,8,4,cream);
     }
-    powerButtons.forEach((button, i) => drawPowerChoice(choices[i], button, i));
+    for (const mesh of strips) {
+      const ctx = begin(mesh, 80, 224);
+      for (let j=0; j<4; j++) {
+        const i = j%3;
+        const colors = powerColors[i];
+        ctx.save();
+        ctx.translate(40, j*56+28);
+        rect(ctx,-40,-28,80,56,6,gradient(ctx,-28,56,colors[0],colors[1]));
+        path(ctx,"M-37 2 L-20 -5 L-27 -21 L-3 -13 L17 -24 L16 -11 L36 -9 L27 3 L36 17 L14 13 L0 25 L-8 12 L-32 20 L-22 6Z",cream);
+        path(ctx,emblems[i],["#ff5647","#159d5c","#ffb900"][i],5);
+        if (!i) path(ctx,"M-13 -12 L-11 -3 M-4 -13 L-2 -4 M5 -12 L7 -4 M-11 10 L11 10",ink,2.5);
+        if (i===1) path(ctx,"M-11 8 L-8 0 L-3 6 L2 -6 L7 1 L12 -13 L15 -6","#40e7ff",3);
+        ctx.restore();
+      }
+      mesh.material.map.repeat.y = .25;
+    }
+    for (const mesh of sparkles) {
+      const ctx = begin(mesh,36,36);
+      path(ctx,"M18 2 L22 14 L34 18 L22 22 L18 34 L14 22 L2 18 L14 14Z","#fff483",3);
+    }
   }
 
   function hidePowers() {
-    if (!powerRoot) return;
-    powerRoot = hot = down = null;
-    powerTitle.visible = false;
-    for (const choice of choices) choice.visible = false;
-    offsets.fill(0);
+    powerRoot = null;
+    cabinet.visible = banner.visible = false;
+    for (const mesh of strips) mesh.visible = false;
+    for (const mesh of sparkles) mesh.visible = false;
   }
 
-  function animatePowers(now) {
+  function animatePowers() {
     if (!powerRoot) return;
-    const t = motion.matches ? 2 : Math.max(0, (now - powerStart) / 1000);
-    const intro = Math.min(1.02, pop(t / 0.26));
-    powerTitle.position.set(powerX, -powerY - (35 - 4 * (1 - intro) + Math.sin(t * 3) * 1.0) * powerUnit, -1);
-    powerTitle.scale.set(490 * powerUnit * intro, 78 * powerUnit * intro, 1);
-    // A short ripple across the real choices, preserving their hit boxes.
-    const interval = powerRoot.classList.contains("reminder") ? 1.7 : 3.8;
-    const reminder = !motion.matches && hot === null && !down && t > 1.5;
-    for (let i = 0; i < 3; i++) {
-      const button = powerButtons[i];
-      const goal = button.disabled ? 0 : down === button ? -3 : hot === button || document.activeElement === button ? 4 : 0;
-      offsets[i] += (goal - offsets[i]) * (motion.matches ? 1 : 0.33);
-      const bounce = Math.min(1.02, pop((t - i * 0.055) / 0.28));
-      const mesh = choices[i];
-      const beat = reminder && !button.disabled ? Math.max(0, Math.sin(Math.min(Math.PI, (t % interval - .16*i)*6))) : 0;
-      const scale = powerUnit * bounce * (1 + offsets[i] * 0.002 + beat*.035);
-      mesh.position.set(powerX + (i - 1) * 158 * powerUnit, -powerY - ((compact ? 33 : 118) + (1 - bounce) * 15 - offsets[i] - beat*6) * powerUnit, -1);
-      mesh.scale.set(158 * scale, (compact ? 65 : 110) * scale, 1);
-      mesh.rotation.z = (1 - i) * 0.045 * (1 - bounce);
+    const {time, winner, stops} = powerRoot.reel;
+    const win = time - stops[2];
+    const reduce = motion.matches;
+    const zoom = scale * (reduce ? 1 : pop(time/.19) * (win<0 ? 1 : 1+.19*Math.exp(-8*win)*Math.sin(21*win)));
+    const y = py + 15*scale;
+    cabinet.position.set(px,-y,-1);
+    cabinet.scale.set(300*zoom,92*zoom,1);
+    for (let i=0; i<3; i++) {
+      const mesh = strips[i];
+      const t = Math.min(1,time/stops[i]);
+      const cell = reduce ? (t<1 ? i : winner) : winner+(6+3*i)*(1-t)**1.6;
+      mesh.material.map.offset.y = (3-cell%3)/4;
+      const bounce = reduce || t<1 ? 0 : Math.sin(32*(time-stops[i]))*Math.exp(-13*(time-stops[i]));
+      mesh.position.set(px+(i-1)*84*zoom,-y+(4-4*bounce)*zoom,-1);
+      mesh.scale.set(80*zoom,56*zoom,1);
+    }
+    const state = win<0 ? -1 : winner;
+    if (painted !== state || !banner.visible) {
+      painted = state;
+      const ctx = begin(banner,370,46);
+      const label = powerRoot.children[winner+1];
+      const caption = win<0 ? powerRoot.firstElementChild.textContent : label.textContent+"  "+label.dataset.effect;
+      text(ctx,caption,185,24,30,353,win<0 ? cream : "#ffeb5e",7);
+    }
+    banner.position.set(px,-y+64*zoom,-1);
+    banner.scale.set(370*zoom,46*zoom,1);
+    for (let i=0; i<sparkles.length; i++) {
+      const mesh = sparkles[i];
+      mesh.visible = !reduce && win>=0 && win<.65;
+      if (!mesh.visible) continue;
+      const angle = i*Math.PI/4+.26;
+      const size = 32*scale*(1-win/.65);
+      mesh.position.set(px+Math.cos(angle)*(144+88*win)*scale,-y+Math.sin(angle)*(58+93*win)*scale,-1);
+      mesh.scale.set(size,size,1);
+      mesh.rotation.z = angle+win*4;
     }
   }
-  return { show, animate, hide, showPowers, hidePowers, animatePowers };
-};
 
-// Capture the finger that began on a card. A drag must not buy its neighbour,
-// and a synthesized click must not spend a second queued upgrade.
-window.bindPowerChoices = function (buttons, choose, report) {
-  let pointer = null, origin = null;
-  function cancel() {
-    if (pointer === null) return;
-    pointer = origin = null;
-    report("cancelled");
-  }
-  function interrupted(event) {
-    if (event.pointerId === pointer) cancel();
-  }
-  buttons.forEach((button, index) => {
-    button.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || pointer !== null || button.disabled) return;
-      button.setPointerCapture(event.pointerId);
-      pointer = event.pointerId;
-      origin = button;
-      report("pressed");
-    });
-    button.addEventListener("pointerup", event => {
-      if (event.pointerId !== pointer) return;
-      const inside = button === origin && button.contains(document.elementFromPoint(event.clientX, event.clientY));
-      pointer = origin = null;
-      report(inside ? "released-on-card" : "released-outside");
-      if (inside) choose(index);
-    });
-    button.addEventListener("lostpointercapture", interrupted);
-    button.addEventListener("pointercancel", interrupted);
-    button.addEventListener("click", event => {
-      if (event.detail === 0 && !button.disabled) choose(index);
-    });
-  });
-  return cancel;
+  return { show, animate, hide, showPowers, hidePowers, animatePowers };
 };

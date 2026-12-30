@@ -37,17 +37,11 @@ async function check(device, attack) {
   api.skill("climb", false);
   api.cleared("cars");
   api.routeGap("cars");
-  api.firstOffer();
-  api.firstOffer();
-  api.offerAction("visible");
-  api.offerAction("pressed");
-  api.offerAction("pressed");
-  assert.equal(events.filter(e => e === "power/first-offer/pressed").length, 1);
   api.steered("roll");
   api.steered("roll");
   assert.equal(events.filter(e => e === "super/roll/steered").length, 1);
   now = 5000;
-  if (attack === "mouse") api.selectedPower();
+  if (attack === "mouse") api.reelAward("tail");
   timer();
   assert.ok(events.includes("onboarding/5-seconds/neither"));
   assert.ok(events.includes("skill-jump/5-seconds/unseen"));
@@ -69,8 +63,6 @@ async function check(device, attack) {
   assert.equal(api.activeMs(), 6500);
   api.checkFollowup();
   assert.ok(!events.includes("after-clear/cars/played-30s"));
-  assert.ok(!events.includes("power/first-offer/open-10s"));
-  if (attack !== "mouse") assert.ok(events.includes("power/first-offer/background"));
   api.moved();
   api.attackHit("building");
   api.attackHit("enemy");
@@ -79,13 +71,13 @@ async function check(device, attack) {
   assert.ok(events.includes("onboarding/15-seconds/both"));
   api.checkFollowup();
   if (attack !== "mouse") {
-    assert.ok(events.includes("power/first-offer/open-10s"));
-    api.selectedPower("tail");
-    assert.ok(!events.includes("power/first-choice/next-hit"));
+    api.reelAward("tail");
+    assert.ok(!events.includes("reel/tail/next-hit"));
     api.attackHit("car");
   }
-  assert.ok(events.includes("power/first-offer/" + (attack === "mouse" ? "selected-by-5s" : "selected-later")));
-  assert.ok(events.includes("power/first-choice/next-hit"));
+  assert.ok(events.includes("reel/tail/next-hit"));
+  api.reelAward("jab");
+  assert.equal(events.filter(e => e.startsWith("reel/first-award/")).length, 1);
   api.titanTime("encounter");
   api.runEnded();
   api.setPaused(true);
@@ -124,14 +116,12 @@ async function check(device, attack) {
   assert.ok(events.includes("skill-climb/2-minutes/success"));
   assert.ok(events.includes("attack/2-minutes/hit"));
   assert.equal(events.filter(e => e === "mechanic/climb/success").length, 1);
-  if (attack !== "mouse") assert.ok(events.includes("power/first-choice/tail"));
+  if (attack !== "mouse") assert.ok(events.includes("reel/first-award/tail"));
   assert.equal(events.filter(e => e.startsWith("controls/first-attack/")).length, 1);
   assert.ok(events.includes("controls/first-attack/" + attack));
   assert.ok(events.includes("controls/first-move/" + device));
   assert.equal(events.filter(e => e.startsWith("combat/first-hit/")).length, 1);
-  api.offerAction("cancelled");
-  assert.ok(!events.includes("power/first-offer/cancelled"));
-  assert.ok(events.includes("early-power/30-seconds-to-6-minutes/chosen"));
+  assert.ok(events.includes("early-power/30-seconds-to-6-minutes/awarded"));
   assert.ok(events.includes("early-hp/30-seconds-to-6-minutes/critical"));
   assert.ok(events.includes("early-goal/1-minute-to-2-minutes/cars"));
   assert.equal(events.filter(e => e.startsWith("attack/first-miss/")).length, 1);

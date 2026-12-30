@@ -1,51 +1,31 @@
 "use strict";
-
 const assert = require("node:assert/strict");
-const vm = require("node:vm");
 const fs = require("node:fs");
-const window = {};
-let underFinger;
-const document = { elementFromPoint: () => underFinger };
-vm.runInNewContext(fs.readFileSync(require.resolve("../run-card.js"), "utf8"), { window, document });
-const buttons = Array.from({ length: 3 }, () => ({
-  addEventListener(name, action) { this[name] = action; },
-  setPointerCapture(id) { this.captured = id; },
-  contains(node) { return node === this; },
-}));
-const [jab, tail, superCard] = buttons;
-const picked = [], events = [];
-const cancel = window.bindPowerChoices(buttons, i => picked.push(i), action => events.push(action));
-const finger = { pointerId: 1, button: 0 };
-const second = { pointerId: 2, button: 0 };
-jab.pointerdown(finger);
-assert.equal(jab.captured, 1);
-underFinger = tail;
-jab.pointerup(finger);
-jab.click({ detail: 1 });
-assert.deepEqual(events, ["pressed", "released-outside"]);
-assert.deepEqual(picked, []);
-tail.pointerdown(finger);
-tail.pointercancel(finger);
-tail.pointerup(finger);
-tail.pointerdown(finger);
-tail.lostpointercapture(finger);
-tail.pointerup(finger);
-tail.pointerdown(finger);
-cancel();
-tail.pointerup(finger);
-assert.equal(events.filter(e => e === "cancelled").length, 3);
-assert.deepEqual(picked, []);
-tail.pointerdown(finger);
-jab.pointerdown(second);
-jab.pointerup(second);
-tail.pointerup(finger);
-tail.lostpointercapture(finger);
-tail.click({ detail: 1 });
-assert.deepEqual(picked, [1]);
-assert.equal(events.at(-1), "released-on-card");
-superCard.disabled = true;
-superCard.pointerdown(finger);
-superCard.click({ detail: 0 });
-jab.click({ detail: 0 });
-assert.deepEqual(picked, [1, 0]);
-console.log("Release, drag, cancellation, multi-touch, queued upgrades and keyboard activation verified.");
+const vm = require("node:vm");
+const game = fs.readFileSync(require.resolve("../game.js"), "utf8");
+const html = fs.readFileSync(require.resolve("../index.html"), "utf8");
+assert.doesNotMatch(html.split('id="evolution"')[1].split("</div>")[0], /button/);
+assert.doesNotMatch(game, /choosePower|bindPowerChoices/);
+const powers = [0,0,5];
+const evolution = { setAttribute() {} };
+let wins = 0;
+const ctx = {
+  powers, evolution, Math: { floor: Math.floor, random: () => .999 },
+  player: {dead:false}, window: {}, isPaused:false, pendingPowers:0,
+  powerLabels:[{}, {dataset:{effect:"reach"}}], powerEcho:-1,
+  audio:{playReelWin(){wins++;}, playReelTick(){}}, wavePreview(){}, updatePowerLabels(){}
+};
+vm.runInNewContext(game.slice(game.indexOf("  const reel ="),game.indexOf("  const MISSION_POOL")),ctx);
+ctx.earnPower();
+ctx.earnPower();
+ctx.updateReel(1);
+assert.equal(wins,0);
+ctx.updateReel(.33);
+assert.deepEqual(powers,[0,1,5]);
+ctx.updateReel(1.4);
+assert.equal(wins,1);
+ctx.updateReel(3);
+assert.deepEqual(powers,[0,2,5]);
+assert.equal(wins,2);
+assert.equal(evolution.hidden,true);
+console.log("Automatic awards, queue, cap and non-interactive markup verified.");

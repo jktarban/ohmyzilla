@@ -827,7 +827,7 @@
   const evolution = document.getElementById("evolution");
   const powers = [0, 0, 0];
   const powerNames = ["jab", "tail", "super"];
-  const powerButtons = evolution.querySelectorAll("button");
+  const powerLabels = evolution.querySelectorAll("span");
   let pendingPowers = 0;
   let rescueUsed = false, powerEcho = -1, jabContact = false, recentInput = false;
   const noteIntent = () => { recentInput = true; };
@@ -878,7 +878,7 @@
   });
 
   const touchLayout = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
-  let unusedPower = 0, retrySeconds = 0;
+  let retrySeconds = 0;
   let runMoved = false, runPressed = false, runHit = false;
   let nextScan = 0, guideTarget = null, titanWon = false;
   const road = { x: 0, z: 0 };
@@ -948,7 +948,6 @@
     air: [jumpKey + " + J", "Jump and punch"],
     hold: [punchKey, "Hold for a tail whip"],
     camera: ["Q / E", "Rotate Cam"],
-    power: ["1 · 2 · 3", "Choose a power"],
     cars: [punchKey, "Hit cars"],
     fuel: [punchKey, "Smash the tank"],
     bowled: [punchKey, "Hit the object into a car"],
@@ -1022,11 +1021,6 @@
         }
       }
     }
-    if (pendingPowers && !shown.power && unusedPower >= .7 && !activeSuper) {
-      hideLesson();
-      showLesson("power");
-      return;
-    }
     // Switch an unanswered movement prompt to attack so idle players see both.
     if (lesson) {
       if (lesson === "move" && !runPressed && lessonAge > 2 && !shown.attack) {
@@ -1036,7 +1030,6 @@
       }
       if (lesson === "move" || lesson === "attack") return;
       if (lessonAge > (lesson === "jump" ? 5 : 3.2) || (lesson === "dive" && (player.grounded || player.vy <= -14)) ||
-          (lesson === "power" && !pendingPowers) ||
           ((lesson === "roll" || lesson === "spin" || lesson === "beam") && activeSuper !== lesson) ||
           (lesson === "approach" && runHit)) hideLesson(1.5);
       else if (!activeSuper || lesson === activeSuper) return;
@@ -1050,7 +1043,6 @@
     if (runPressed && !runHit && !shown.approach) showLesson("approach");
     else if (!moveStarted && !attempted.move) showLesson("move");
     else if (!runPressed && !attempted.attack && runTime > .7) showLesson("attack");
-    else if (pendingPowers && unusedPower < 4) return;
     else if (runTime > 3 && !learned.hold && !shown.hold && runHit) showLesson("hold");
     else if (!missionTransitioning && currentMission.idle > 2 && guideTarget && guideKind &&
              (guideKind === "cars" || guideKind === "fuel" || guideKind === "bowled") && guideTarget !== road && !shown[guideKind]) showLesson(guideKind);
@@ -1084,18 +1076,8 @@
       window.poki.checkFollowup();
     }
     recentInput = false;
+    updateReel(dt);
     teach(dt);
-    if (pendingPowers && !evolution.hidden && !currentMission.offerVisible) {
-      currentMission.offerVisible = true;
-      if (window.poki) window.poki.offerAction("visible");
-    }
-    if (pendingPowers && unusedPower < 5) {
-      unusedPower += dt;
-      if (unusedPower >= 5) {
-        evolution.classList.add("reminder");
-        pulsePill(evolution);
-      }
-    }
     if (firstInteracted && !missionTransitioning) {
       currentMission.travel += Math.hypot(player.x-currentMission.lastX, player.z-currentMission.lastZ);
       currentMission.lastX = player.x;
@@ -1143,7 +1125,7 @@
       nextScan = 0;
     }
     if (!kind) { hideCityButton(); hud.hideGuide(); return; }
-    if (activeSuper || (pendingPowers && unusedPower < 5)) hideCityButton();
+    if (activeSuper) hideCityButton();
     nextScan -= dt;
     if (nextScan <= 0 || guideTarget?.flattened || guideTarget?.destroyed || guideTarget?.alive === false) {
       nextScan = .4;
@@ -1177,7 +1159,7 @@
       const offerReturn = districtWall && currentMission.idle >= 8 &&
         (outside || currentMission.travel >= 35 || currentMission.missingSeconds >= 5) &&
         Math.hypot(player.x-destination.x, player.z-destination.z) > 10 &&
-        !activeSuper && (!pendingPowers || unusedPower >= 5);
+        !activeSuper;
       if (offerReturn && cityButton.hidden) {
         cityButton.hidden = false;
         stageEvent("return-shown");
@@ -1205,7 +1187,7 @@
         currentMission.missingSeconds = 0;
       }
     }
-    if (!guideTarget || lesson === "power") {
+    if (!guideTarget) {
       hud.hideGuide();
       return;
     }
@@ -1213,15 +1195,15 @@
       currentMission.markerShown = true;
       stageEvent("marker-shown");
     }
-    if (pendingPowers && kind !== "approach" && !currentMission.withPower) {
+    if (reel.active && kind !== "approach" && !currentMission.withPower) {
       currentMission.withPower = true;
-      stageEvent("marker-with-power");
+      stageEvent("marker-with-reel");
     }
     // Pin the cue to the actual goal when the camera can see it.
     const pin = guideTarget !== road && guideTarget !== destination && (!guideTarget.layers || guideTarget.group.parent?.visible);
     if (pin) projVec.set(guideTarget.x, (guideTarget.y || 0) + 2, guideTarget.z).project(camera);
     const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
-    hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", pendingPowers > 0, pin ? projVec : null);
+    hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", false, pin ? projVec : null);
   }
 
   let moveStarted = false;
@@ -1254,54 +1236,56 @@
       T("+{0}% reach", Math.round(80 / whipRadius(tail))),
       T("+{0}% charge", Math.round(15 / (1 + 0.15 * charge))),
     ];
-    powerButtons.forEach((button, i) => {
-      button.dataset.effect = i === 2 && charge >= 5 ? T("Max level") : effects[i];
-      button.setAttribute("aria-label", button.textContent + " " + button.dataset.effect);
-      button.disabled = i === 2 && charge >= 5;
-    });
+    for (let i = 0; i < 3; i++) powerLabels[i].dataset.effect = effects[i];
+  }
+
+  // One roll per reward. Rendering only reads this state, even after resize or pause.
+  const reel = evolution.reel = { active: false, time: 0, winner: 0, stops: [.58, .92, 1.32] };
+  const beats = [.05, .14, .23, .32, .42, .51, .58, .74, .92, 1.13, 1.32];
+  let beat = 0;
+
+  function startReel() {
+    pendingPowers--;
+    reel.active = true;
+    reel.time = beat = 0;
+    reel.winner = Math.floor(Math.random() * (powers[2] >= 5 ? 2 : 3));
+    updatePowerLabels();
+    evolution.hidden = isPaused || player.dead;
+    if (window.poki) window.poki.milestone("reel", "spin", "started");
   }
 
   function earnPower() {
-    if (!pendingPowers) {
-      unusedPower = 0;
-      evolution.classList.remove("reminder");
-      if (window.poki) window.poki.firstOffer();
-    }
+    if (player.dead) return;
     pendingPowers++;
-    hideCityButton();
-    updatePowerLabels();
-    evolution.hidden = isPaused || player.dead;
-    pulsePill(evolution);
+    if (!reel.active) startReel();
   }
 
-  function choosePower(index) {
-    if (isPaused || player.dead || !pendingPowers) return;
-    if (window.poki) window.poki.offerAction("attempted");
-    if (powerButtons[index].disabled) {
-      if (window.poki) window.poki.offerAction("rejected");
-      return;
+  function updateReel(dt) {
+    if (!reel.active) return;
+    const previous = reel.time;
+    reel.time += dt;
+    if (beat < beats.length && reel.time >= beats[beat]) {
+      while (beat < beats.length && reel.time >= beats[beat]) beat++;
+      if (beat < beats.length) audio.playReelTick(beat);
     }
-    powerEcho = index;
-    cancelChoice();
-    powers[index]++;
-    wavePreview();
-    unusedPower = 0;
-    evolution.classList.remove("reminder");
-    respond("power");
-    if (window.poki) window.poki.offerAction("applied");
-    if (window.poki) window.poki.selectedPower(powerNames[index]);
-    pendingPowers--;
-    if (pendingPowers) updatePowerLabels();
-    evolution.hidden = pendingPowers === 0;
-    if (evolution.contains(document.activeElement)) canvas.focus({ preventScroll: true });
-    const label = powerButtons[index].textContent;
-    spawnComicPopup(player.x, player.y + 5, player.z, label + " ×" + powers[index], "big");
-    if (window.poki) window.poki.milestone("evolution", powerNames[index], "chosen");
+    if (previous < reel.stops[2] && reel.time >= reel.stops[2]) {
+      const index = reel.winner;
+      powers[index]++;
+      powerEcho = index;
+      wavePreview();
+      audio.playReelWin();
+      const label = powerLabels[index].textContent + " ×" + powers[index];
+      evolution.setAttribute("aria-label", label + " " + powerLabels[index].dataset.effect);
+      if (window.poki) window.poki.reelAward(powerNames[index]);
+    }
+    if (reel.time >= 2.65) {
+      if (pendingPowers) startReel();
+      else {
+        reel.active = false;
+        evolution.hidden = true;
+      }
+    }
   }
-
-  const cancelChoice = window.bindPowerChoices(powerButtons, choosePower, action => {
-    if (window.poki) window.poki.offerAction(action);
-  });
 
   const MISSION_POOL = [
     { type: "cars", icon: "🚗", key: "Explode {0} Cars", baseTarget: 10, step: 4 },
@@ -1522,7 +1506,6 @@
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
-      cancelChoice();
       hideCityButton();
       hideLesson();
       hud.hideGuide();
@@ -1615,7 +1598,7 @@
     if (!isPaused) return;
     isPaused = false;
     pauseOverlay.hidden = true;
-    evolution.hidden = !pendingPowers;
+    evolution.hidden = !reel.active;
     lastTime = performance.now();
     audio.setPaused(false);
     if (window.poki) window.poki.setPaused(waitingForControl);
@@ -1643,6 +1626,7 @@
     missionIdx = 0;
     playerBuildings = 0;
     pendingPowers = 0;
+    reel.active = false;
     powers.fill(0);
     evolution.hidden = true;
     startNextMission();
@@ -1973,7 +1957,7 @@
     const code = e.code;
     if (player.dead && e.target === autoRetry && (code === "Space" || code === "Enter")) return;
     if ((code === "Space" || code === "Enter") &&
-        (e.target === cityButton || evolution.contains(e.target))) return;
+        e.target === cityButton) return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
       e.preventDefault();
     }
@@ -1997,7 +1981,6 @@
       if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(code)) recordMove("wasd");
       if (code.startsWith("Arrow")) recordMove("arrows");
       if (code === "Space") triggerJump();
-      if (!evolution.hidden && /^Digit[123]$/.test(code)) choosePower(Number(code.slice(-1)) - 1);
       if (code === "KeyJ" || code === "KeyF" || code === "Enter") pressAttack("keyboard");
       if (code === "ShiftLeft" || code === "ShiftRight" || code === "KeyK") triggerSuper();
     }
@@ -2147,7 +2130,6 @@
   }
 
   function clearActiveInputs() {
-    cancelChoice();
     mouseAttack = touchAttack = null;
     for (const k in keys) keys[k] = false;
     draggingCam = false;
@@ -2275,7 +2257,7 @@
     if (promoRecording || !runPressed || player.dead) return;
     jabContact = true;
     if (powerEcho >= 0) {
-      spawnComicPopup(player.x, player.y + 4, player.z, powerButtons[powerEcho].dataset.effect, "big");
+      spawnComicPopup(player.x, player.y + 4, player.z, powerLabels[powerEcho].dataset.effect, "big");
       powerEcho = -1;
     }
     skill("attack", true);
