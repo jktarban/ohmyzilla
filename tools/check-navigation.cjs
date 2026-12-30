@@ -24,6 +24,16 @@ for (const mobile of [true, false]) {
   ]);
   assert.equal(world.cityDestination(0, 0, "buildings", out), near);
   assert.equal(out.x, 96);
+  Object.assign(near,{w:8,d:8});
+  Object.assign(far,{w:8,d:8});
+  const landing = {};
+  assert.ok(world.wallApproach(near,landing));
+  assert.ok(Math.abs(landing.x-near.x-6.6)<.001);
+  const block = {...building(landing.x,landing.z),w:2,d:2};
+  chunk.buildings.push(block);
+  assert.ok(world.wallApproach(near,landing));
+  assert.notEqual(landing.z,block.z);
+  chunk.buildings.pop();
   assert.equal(chunk.group.visible, false);
   assert.equal(world.cityDestination(0, 0, "roll", out), near);
   assert.equal(world.planRoll(chunk.buildings, 96, 0, out), near);

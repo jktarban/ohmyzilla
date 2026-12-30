@@ -482,6 +482,33 @@
 
     // Hidden preloaded chunks already reflect the persistent destruction records.
     // A city intersection is safe to land on. Only offer one with a real target.
+    // Try each wall face, starting on the street side. Retain the district
+    // center if the footprint is obstructed on all four sides.
+    wallApproach(wall, out) {
+      const cx = Math.round(wall.x/CHUNK_SIZE), cz = Math.round(wall.z/CHUNK_SIZE);
+      const chunk = this.chunks.get(this.chunkKey(cx,cz));
+      if (!chunk || wall.flattened || !wall.layers.length) return false;
+      for (let i=0; i<4; i++) {
+        const side = i < 2 ? 1 : -1;
+        const x = wall.x + (i%2 ? 0 : side*(wall.x < chunk.wx ? 1 : -1)*(wall.w/2+2.6));
+        const z = wall.z + (i%2 ? side*(wall.z < chunk.wz ? 1 : -1)*(wall.d/2+2.6) : 0);
+        if (Math.abs(x-chunk.wx)>22 || Math.abs(z-chunk.wz)>22) continue;
+        let blocked = false;
+        for (const other of chunk.buildings) {
+          if (other.flattened || !other.layers.length) continue;
+          if (Math.abs(x-other.x)<other.w/2+1.8 && Math.abs(z-other.z)<other.d/2+1.8) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        out.x = x;
+        out.z = z;
+        return true;
+      }
+      return false;
+    }
+
     cityDestination(x, z, kind, out) {
       let best = Infinity, destination = null;
       for (const chunk of this.chunks.values()) {

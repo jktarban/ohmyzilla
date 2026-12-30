@@ -821,7 +821,7 @@
   // --- Arcade Mini-Missions ---
   const opening = [
     { type: "buildings", icon: "🏢", key: "Smash a building", baseTarget: 1 },
-    { type: "buildings", icon: "🏙️", key: "Flatten {0} Buildings", baseTarget: 3 },
+    { type: "buildings", icon: "🏙️", key: "Flatten {0} Buildings", baseTarget: 2 },
     { type: "enemies", icon: "👾", key: "K.O. {0} Enemies", baseTarget: 2 },
   ];
   const evolution = document.getElementById("evolution");
@@ -852,6 +852,9 @@
     player.climbBuilding = player.standingBuilding = null;
     player.whipTimer = player.punchTimer = 0;
     zilla.tailArc.visible = false;
+    if (currentMission.type === "buildings" || currentMission.type === "landmarks") {
+      world.wallApproach(wall, destination);
+    }
     player.x = destination.x;
     player.z = destination.z;
     player.y = .2;
@@ -879,10 +882,11 @@
 
   const touchLayout = matchMedia("(hover: none) and (pointer: coarse), (max-width: 720px), (orientation: portrait)");
   let retrySeconds = 0;
+  let diveHints = 0, cameraHints = 0, cameraDelay = 0, missedJab = false;
   let runMoved = false, runPressed = false, runHit = false;
   let nextScan = 0, guideTarget = null, titanWon = false;
   const road = { x: 0, z: 0 };
-  const stageNames = ["first-building", "three-buildings", "two-enemies", "cars", "five-buildings",
+  const stageNames = ["first-building", "two-buildings", "two-enemies", "cars", "three-buildings-mid",
     "six-enemies", "fuel", "bowled", "roll", "landmarks"];
 
   function stageEvent(action) {
@@ -1009,6 +1013,7 @@
     breakTime -= dt;
     lessonAge += dt;
     scanTime -= dt;
+    cameraDelay -= dt;
     if (scanTime <= 0 && ((!attempted.climb && !shown.climb) || (!learned.air && !shown.air))) {
       scanTime = .4;
       const wall = nearestWall();
@@ -1023,13 +1028,18 @@
     }
     // Switch an unanswered movement prompt to attack so idle players see both.
     if (lesson) {
-      if (lesson === "move" && !runPressed && lessonAge > 2 && !shown.attack) {
+      if (lesson === "move" && !runPressed && lessonAge > 2) {
         hideLesson();
         showLesson("attack");
         return;
       }
+      if (lesson === "attack" && !runPressed && !moveStarted && lessonAge > 3) {
+        hideLesson();
+        showLesson("move");
+        return;
+      }
       if (lesson === "move" || lesson === "attack") return;
-      if (lessonAge > (lesson === "jump" ? 5 : 3.2) || (lesson === "dive" && (player.grounded || player.vy <= -14)) ||
+      if (lessonAge > (lesson === "jump" ? 5 : 3.2) || (lesson === "dive" && (player.grounded || player.stompQueued)) ||
           ((lesson === "roll" || lesson === "spin" || lesson === "beam") && activeSuper !== lesson) ||
           (lesson === "approach" && runHit)) hideLesson(1.5);
       else if (!activeSuper || lesson === activeSuper) return;
@@ -1040,9 +1050,9 @@
       return;
     }
     if (breakTime > 0) return;
-    if (runPressed && !runHit && !shown.approach) showLesson("approach");
+    if (!runPressed && runTime > .7 && (!attempted.attack || (moveStarted && !shown.attack))) showLesson("attack");
+    else if (runPressed && !runHit && !shown.approach) showLesson("approach");
     else if (!moveStarted && !attempted.move) showLesson("move");
-    else if (!runPressed && !attempted.attack && runTime > .7) showLesson("attack");
     else if (runTime > 3 && !learned.hold && !shown.hold && runHit) showLesson("hold");
     else if (!missionTransitioning && currentMission.idle > 2 && guideTarget && guideKind &&
              (guideKind === "cars" || guideKind === "fuel" || guideKind === "bowled") && guideTarget !== road && !shown[guideKind]) showLesson(guideKind);
@@ -1051,7 +1061,13 @@
     else if (player.standingBuilding && player.grounded && !learned.roof && !shown.roof) showLesson("roof");
     else if (nearWall && !attempted.climb && !shown.climb && player.grounded) showLesson("climb");
     else if (runTime > 5 && !attempted.jump && !shown.jump && player.grounded) showLesson("jump");
-    else if (runTime > 15 && !touchLayout.matches && !attempted.camera && !shown.camera) showLesson("camera");
+    else if (runTime > 6 && !touchLayout.matches && !learned.camera && cameraHints < 2 &&
+             cameraDelay <= 0 && guideTarget && currentMission.idle > 4 &&
+             (guideTarget.x-player.x)*Math.sin(camYaw)+(guideTarget.z-player.z)*Math.cos(camYaw) > 3) {
+      cameraHints++;
+      cameraDelay = 15;
+      showLesson("camera");
+    }
   }
 
   function nearestObjective(kind) {
@@ -1114,7 +1130,7 @@
       } else currentMission.chargeDelay = 1;
     }
     const kind = missionTransitioning ? "" : type === "roll" ? "roll" : runPressed && !runHit ? "approach" :
-      type === "buildings" && currentMission.idle >= (missionIdx === 1 ? 3 : 1) ? "buildings" :
+      type === "buildings" && currentMission.idle >= (missionIdx === 1 ? 1 : .25) ? "buildings" :
       type === "cars" || type === "fuel" || type === "bowled" ? type :
       type === "landmarks" || currentMission.idle >= 10 ? type : "";
     if (kind !== guideKind) {
@@ -1142,6 +1158,8 @@
       }
       const buildingGoal = kind === "buildings" || kind === "approach" || kind === "roll" || kind === "landmarks";
       const outside = currentMission.away > 0 || !nearestWall();
+      const distant = guideTarget && guideTarget !== road &&
+        Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z) > 32;
       const unavailable = !guideTarget || guideTarget === road;
       if (kind === "enemies" && !outside) { hideCityButton(); hud.hideGuide(); return; }
       currentMission.missing = unavailable && kind !== "enemies";
@@ -1150,17 +1168,19 @@
         stageEvent("no-nearby-target");
       }
       let districtWall = null;
-      if (unavailable || outside || currentMission.idle >= 8) {
+      if (unavailable || outside || distant || currentMission.idle >= 8) {
         districtWall = world.cityDestination(player.x, player.z, type, destination);
         if (districtWall && (unavailable || (outside && currentMission.idle >= 8))) {
           guideTarget = buildingGoal && kind !== "roll" ? districtWall : destination;
         }
       }
-      const offerReturn = districtWall && currentMission.idle >= 8 &&
-        (outside || currentMission.travel >= 35 || currentMission.missingSeconds >= 5) &&
+      const stranded = unavailable || outside || distant;
+      const offerReturn = districtWall && currentMission.idle >= (stranded ? 3 : 8) &&
+        (stranded || currentMission.travel >= 35) &&
         Math.hypot(player.x-destination.x, player.z-destination.z) > 10 &&
         !activeSuper;
       if (offerReturn && cityButton.hidden) {
+        if (stranded) stageEvent("early-return-shown");
         cityButton.hidden = false;
         stageEvent("return-shown");
       } else if (!offerReturn) hideCityButton();
@@ -1288,12 +1308,12 @@
 
   const MISSION_POOL = [
     { type: "cars", icon: "🚗", key: "Explode {0} Cars", baseTarget: 10, step: 4 },
-    { type: "buildings", icon: "🏢", key: "Flatten {0} Buildings", baseTarget: 5, step: 2 },
+    { type: "buildings", icon: "🏢", key: "Flatten {0} Buildings", baseTarget: 3, step: 1 },
     { type: "enemies", icon: "👾", key: "K.O. {0} Enemies", baseTarget: 6, step: 2 },
     { type: "fuel", icon: "⛽", key: "Detonate {0} Fuel Tanks", baseTarget: 4, step: 2 },
     { type: "bowled", icon: "💥", key: "Bowl Over {0} Targets", baseTarget: 2, step: 1 },
     { type: "roll", icon: "🌀", key: "Flatten {0} in One Roll", baseTarget: 2, step: 0 },
-    { type: "landmarks", icon: "🍔", key: "Smash {0} Landmarks", baseTarget: 4, step: 2 },
+    { type: "landmarks", icon: "🍔", key: "Smash {0} Landmarks", baseTarget: 3, step: 1 },
   ];
   let missionIdx = 0;
   let currentMission = null;
@@ -1321,7 +1341,8 @@
       count: 0,
     };
     stageEvent("started");
-    if (missionIdx === 4) stageEvent("goal-three");
+    if (missionIdx === 2) stageEvent("goal-two");
+    if (missionIdx === 4 || missionIdx === 5 || missionIdx === 10) stageEvent("goal-three");
     if (template.type === "roll") stageEvent("goal-two");
     nextScan = 0;
     guideTarget = null;
@@ -1335,9 +1356,11 @@
     missionTextEl.textContent = !runHit && missionIdx === 1
       ? T("Hold to smash") + (touchLayout.matches ? " 👊" : " · " + T("CLICK") + " / J")
       : T(currentMission.key, currentMission.target);
-    const bonus = missionIdx % 3 === 0 ? " ★" : missionIdx === 2 ? " ⚡" :
+    const bonus = currentMission.type === "landmarks" ? " ★♥" :
+      missionIdx % 3 === 0 ? " ★" : missionIdx === 2 ? " ⚡" :
       currentMission.count + 1 === currentMission.target && missionIdx > 1 ? " +1500" : "";
-    missionProgEl.textContent = `${currentMission.count}/${currentMission.target}${bonus}`;
+    const reward = !bonus && missionIdx > 2 && missionIdx % 3 === 2 ? " →★" : bonus;
+    missionProgEl.textContent = `${currentMission.count}/${currentMission.target}${reward}`;
   }
 
   function progressMission(type, amount = 1) {
@@ -1381,12 +1404,18 @@
       if (window.poki) window.poki.milestone("mission", type, "cleared");
       addSuperCharge(missionIdx === 2 ? 100 : 35);
       if (missionIdx % 3 === 0) earnPower();
+      // A district ends with landmarks. Reward survival even between reel milestones.
+      if (type === "landmarks") {
+        if (missionIdx % 3 !== 0) earnPower();
+        healPlayer(20);
+        if (window.poki) window.poki.milestone("district", missionIdx === 10 ? "first" : "repeat", "cleared");
+      }
       missionIconEl.textContent = "✅";
       const next = opening[missionIdx] || MISSION_POOL[(missionIdx-opening.length)%MISSION_POOL.length];
       missionTextEl.textContent = T("MISSION CLEAR!");
       missionProgEl.textContent = "→ " + next.icon;
       missionPill.style.background = "#bbf7d0";
-      transitionSeconds = missionIdx < opening.length ? 0.6 : 1.8;
+      transitionSeconds = missionIdx < opening.length ? .6 : .95;
     }
   }
 
@@ -1684,6 +1713,8 @@
     powerEcho = -1;
     world.clearMissionProps();
     runPressed = runHit = runMoved = titanWon = false;
+    missedJab = false;
+    cameraDelay = 0;
     runTime = heldTime = breakTime = nextScan = 0;
     hideLesson();
     guideTarget = null;
@@ -1725,17 +1756,16 @@
     hitstopTimer = 0;
     camShake = 0;
     // Preserve destruction, but give the next run a reachable first objective.
-    const wall = nearestWall();
+    const wall = nearestWall() || world.cityDestination(player.x,player.z,"buildings",destination);
     const cs = window.OHMYZILLA_CONST.CHUNK_SIZE;
     player.x = Math.round(player.x / cs) * cs;
     player.z = Math.round(player.z / cs) * cs;
-    if (wall) {
-      const street = Math.round(wall.x / cs) * cs;
-      const side = Math.sign(wall.x - street) || 1;
-      player.x = wall.x - side * (wall.w / 2 + 2);
-      player.z = wall.z;
-      player.facing = side * Math.PI / 2;
-      camYaw = player.facing + Math.PI - side * .85;
+    if (wall && world.wallApproach(wall, destination)) {
+      player.x = destination.x;
+      player.z = destination.z;
+      player.facing = Math.atan2(wall.x-player.x,wall.z-player.z);
+      camYaw = player.facing + Math.PI - .65;
+      world.updateStreaming(player.x, player.z, 0, 0);
     } else if (world.nearestCityRoad(player.x, player.z, road)) {
       player.x = road.x;
       player.z = road.z;
@@ -2263,7 +2293,8 @@
     if (player.grounded) {
       player.grounded = false;
       skill("jump", true);
-      if (!shown.dive && !attempted.dive && activeRide !== "jetpack" && !lesson && !activeSuper && !promoRecording) {
+      if (!learned.dive && diveHints < 3 && activeRide !== "jetpack" && !lesson && !activeSuper && !promoRecording) {
+        diveHints++;
         showLesson("dive");
       }
       const jumpMult = activeRide === "skateboard" ? 1.32 : activeRide === "pogo" ? 1.45 : 1.0;
@@ -2279,7 +2310,7 @@
         spawnShockwave(player.x, player.y, player.z, activeRide === "pogo" ? 6.0 : 4.2, 0xffffff);
         spawnDebrisBurst(player.x, player.y + 0.3, player.z, 7, [0xe2e8f0, 0xfef08a], 1.2, 7, [0.3, 0.55]);
       }
-    } else if (activeRide !== "jetpack" && player.vy > -14) {
+    } else if (activeRide !== "jetpack" && !player.stompQueued) {
       // Mid-air stomp dive! Press Jump again in mid-air to SLAM straight down!
       player.vy = -34;
       respond("dive");
@@ -2337,6 +2368,9 @@
     else if (!player.grounded) skill("air", true);
     if (window.poki) window.poki.attackHit(target);
     if (runHit) return;
+    if (missedJab) {
+      if (window.poki) window.poki.milestone("attack", "after-miss", "hit");
+    }
     runHit = true;
     if (!missionTransitioning) updateMissionHUD();
   }
@@ -2363,6 +2397,10 @@
       }
     }
     if (nearest < 4.5) return;
+    let bestRank = Infinity;
+    let behind = false;
+    // A first miss permits one close corrective turn. Prefer targets ahead.
+    const recover = missedJab && !runHit && !currentMission.corrected && currentMission.type === "buildings";
     for (const b of world.activeBuildings) {
       if (b.flattened || !b.layers.length) continue;
       const dx = b.x - player.x;
@@ -2370,10 +2408,18 @@
       const x = Math.sign(dx) * Math.max(0, Math.abs(dx) - b.w / 2);
       const z = Math.sign(dz) * Math.max(0, Math.abs(dz) - b.d / 2);
       const distance = Math.hypot(x, z);
-      if (distance > 0 && distance < nearest && x * fx + z * fz > distance * (runHit ? 0.45 : 0.05)) {
-        nearest = distance;
-        player.facing = Math.atan2(x, z);
-      }
+      if (!distance || distance > 4.5) continue;
+      const forward = x*fx + z*fz > distance * (runHit ? .45 : .05);
+      if (!forward && !recover) continue;
+      const rank = distance + (forward ? 0 : 5);
+      if (rank >= bestRank) continue;
+      bestRank = rank;
+      behind = !forward;
+      player.facing = Math.atan2(x,z);
+    }
+    if (behind && !currentMission.corrected) {
+      currentMission.corrected = true;
+      if (window.poki) window.poki.milestone("attack", "corrective-turn", "used");
     }
   }
 
@@ -2509,6 +2555,7 @@
       const reason = !wall ? "no-wall" : dx * fx + dz * fz < 0 ? "wall-behind" :
         Math.hypot(Math.max(0, Math.abs(dx)-wall.w/2), Math.max(0, Math.abs(dz)-wall.d/2)) > 4.5 ?
           "wall-far" : "near-wall";
+      missedJab = true;
       if (window.poki) window.poki.firstMiss(reason);
       nextScan = 0;
     }
@@ -2920,7 +2967,8 @@
   }
 
   function recordOrbit(amount) {
-    if (amount) resumeAutomaticRun();
+    if (!amount || isPaused || player.dead) return;
+    resumeAutomaticRun();
     if (learned.camera) return;
     skill("camera");
     respond("camera");
@@ -3260,6 +3308,19 @@
           // Street, Bridge, or Lake landing!
           const inLake = world.isInWater(player.x, player.z);
           const pogoLand = activeRide === "pogo";
+          if (player.stompQueued && !bridgeSample && !inLake) {
+            // Actual ground contact is separate from a damaging dive or direct jab.
+            if (window.poki) window.poki.milestone("dive", "ground", "landed");
+            let struck = enemies.launchEnemiesInSphere(player.x, player.y+1, player.z, 5, 2,
+              0, 0, onSuperEnemyHit);
+            if (supportY < 2) for (const car of world.cars) {
+              if (!car.alive || Math.hypot(car.x-player.x, car.z-player.z) > 5) continue;
+              smashCarWithJuice(car, false, "dive");
+              struck = true;
+            }
+            if (struck) skill("dive", true);
+            spawnDustPuffs(player.x, player.y+.3, player.z, 5, 2, 1.5);
+          }
           if (bridgeSample && (player.stompQueued || fallHeight > 3.5 || pogoLand)) {
             smashPropWithJuice(bridgeSample.prop);
             if (player.stompQueued && bridgeSample.prop.destroyed) skill("dive", true);

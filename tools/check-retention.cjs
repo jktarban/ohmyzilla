@@ -1,0 +1,52 @@
+"use strict";
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const source = fs.readFileSync(require.resolve("../game.js"), "utf8");
+function section(start, end) {
+  const a = source.indexOf(start), b = source.indexOf(end, a+1);
+  assert.ok(a>=0 && b>a);
+  return source.slice(a,b);
+}
+const player = { x:0, y:0, z:0, facing:0, grounded:true };
+const world = { activeBuildings:[], clearMissionProps(){} };
+const wall = z => ({x:0,z,w:6,d:6,layers:[{}]});
+const aim = {window:{},world,player,enemies:{pool:[]},currentMission:{type:"buildings"},missedJab:false,runHit:false};
+vm.runInNewContext(section("function assistPunch()", "function triggerPunch()"),aim);
+world.activeBuildings=[wall(-6)];
+aim.assistPunch();
+assert.equal(player.facing,0);
+aim.missedJab=true;
+aim.assistPunch();
+assert.ok(Math.cos(player.facing)<-.99);
+assert.ok(aim.currentMission.corrected);
+player.facing=0;
+aim.assistPunch();
+assert.equal(player.facing,0);
+aim.currentMission.corrected=false;
+world.activeBuildings=[wall(-9)];
+aim.assistPunch();
+assert.equal(player.facing,0);
+world.activeBuildings=[wall(-5),wall(7)];
+aim.assistPunch();
+assert.equal(player.facing,0);
+const rewards = [];
+const sim = {
+  window:{}, player, world, route:{}, nextScan:0, guideTarget:null,
+  missionPill:{style:{}},missionIconEl:{},missionTextEl:{},missionProgEl:{},
+  stageEvent(){},respond(){},hideCityButton(){},pulsePill(){},updateMissionHUD(){},
+  audio:{playMissionClear(){}},addScore(){},addSuperCharge(){},T:x=>x,
+  earnPower(){rewards.push("power");},healPlayer(n){rewards.push(n);}
+};
+vm.runInNewContext(section("const opening =", "const evolution =")+
+  section("const MISSION_POOL =", "  function updateMissionHUD()")+
+  section("function progressMission(", "// --- Explosive Fuel")+
+  'this.next=()=>{startNextMission();return currentMission;}',sim);
+for(const quota of [1,2,2,3,3,6,4,2,2,3,7,4]){
+  const mission=sim.next();
+  assert.equal(mission.target,quota);
+  sim.progressMission(mission.type,quota);
+  sim.progressMission(mission.type,quota);
+}
+assert.deepEqual(rewards,["power","power","power","power",20,"power"]);
+console.log("Jab recovery, mission quotas and one-time clear rewards verified.");
