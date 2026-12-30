@@ -146,23 +146,54 @@
     return sitePads.get(kind);
   }
 
-  const mountainTerraces = [
-    { x: -7, z: -3, w: 26, d: 28, top: 2.5, color: 0x4f7946 },
-    { x: -9, z: -6, w: 21, d: 23, top: 5, color: 0x64748b },
-    { x: -11, z: -8, w: 15, d: 17, top: 8, color: 0x788698 },
-    { x: -12, z: -10, w: 10, d: 12, top: 11, color: 0xa3b3c5 },
-    { x: -13, z: -11, w: 6, d: 7, top: 14, color: 0xe0f2fe },
-    { x: 12, z: 9, w: 18, d: 19, top: 2.5, color: 0x53854a },
-    { x: 14, z: 11, w: 13, d: 14, top: 5, color: 0x64748b },
-    { x: 15, z: 12, w: 9, d: 10, top: 8, color: 0x94a3b8 },
-    { x: 16, z: 13, w: 5, d: 5, top: 10, color: 0xe0f2fe },
-  ];
+  // Nine persistent damage bits, with two contour steps per breakable band.
+  // Each column reaches the ground, so removing a band cannot leave floating rock.
+  const mountainTerraces = Array.from({length: 9}, () => ({ boxes: [] }));
+  const mountainHeights = new Uint8Array(24 * 24);
+  const alpine = [0x538644, 0x70a450, 0x687e70, 0x59677a, 0x728196,
+    0x8898ad, 0x9aacbe, 0xc6ddeb, 0xe1f5ff, 0xfffaff];
+  for (let row = 0; row < 24; row++) {
+    const z = 2*row - 23;
+    for (let col = 0; col < 24; col++) {
+      const x = 2*col - 23;
+      // A sharp summit, a broken western spur and a lower eastern shoulder.
+      const u = x+7, v = z+7;
+      const ridge = Math.max(
+        10.7 - Math.hypot(u+.33*v, v*.9)*.59,
+        7.3 - Math.hypot((x+15)*1.35, z-1)*.61,
+        5.6 - Math.hypot((x-2)*.8, z+12)*.57);
+      const spur = Math.max(8.25 - Math.hypot(x-13, z-11+.36*(x-13))*.61,
+        5.6 - Math.hypot(x-5, (z-14)*1.2)*.58);
+      const east = spur > ridge;
+      const noise = Math.sin(2.3*x+z)*.55 + Math.cos(x-.63*z)*.43;
+      const level = Math.min(east ? 8 : 10, Math.floor(Math.max(spur,ridge)+noise),
+        2*Math.min(col,row,23-col,23-row));
+      if (level <= 0) continue;
+      mountainHeights[row*24+col] = level | (east ? 16 : 0);
+      for (let i = 0; i*2 < level; i++) {
+        const terrace = mountainTerraces[(east ? 5 : 0)+i];
+        const step = Math.min(level, 2*i+2);
+        const top = step * 2;
+        // Streaks of snow reach into shaded gullies.
+        const color = alpine[step >= 6 && noise < -.3 ? Math.min(9,step+1) : step-1];
+        const boxes = terrace.boxes;
+        const last = boxes[boxes.length-1];
+        if (last && last.z === z && last.h === top && last.color === color && last.x+last.w/2 === x-1) {
+          last.x++;
+          last.w += 2;
+        } else {
+          boxes.push({x, z, y: top/2, w: 2, d: 2, h: top, color});
+        }
+      }
+    }
+  }
   let mountainGeometries;
   function getMountainGeometries() {
     if (!mountainGeometries) {
-      mountainGeometries = mountainTerraces.map(terrace => VoxelToon.buildVoxelGeometry([
-        { ...terrace, x: 0, z: 0, y: terrace.top / 2, h: terrace.top },
-      ]));
+      mountainGeometries = mountainTerraces.map(t => VoxelToon.buildVoxelGeometry(
+        // Inset higher layers by millimetres to avoid coplanar cliff faces.
+        t.boxes.map(b => ({...b, w:b.w-b.h*.001, d:b.d-b.h*.001}))
+      ));
     }
     return mountainGeometries;
   }
@@ -842,9 +873,7 @@
         const damage = this.mountainDamage.get(key) || 0;
         const terraces = getMountainGeometries().map((geometry, i) => {
           if (damage & (1 << i)) return null;
-          const terrace = mountainTerraces[i];
           const mesh = new THREE.Mesh(geometry, VoxelToon.getToonVertexMaterial());
-          mesh.position.set(terrace.x, 0, terrace.z);
           mesh.receiveShadow = true;
           group.add(mesh);
           return mesh;
@@ -1339,35 +1368,36 @@
     // the ground, so removing an outer tier leaves a solid, narrower peak.
     breakMountainAt(x, y, z, radius, verticalReach) {
       let closest = Infinity;
-      let hitChunk, hitKey, hitIndex, hitX, hitY, hitZ;
+      let hitChunk, hitKey, hitIndex, hitX, hitY, hitZ, hitColor;
       for (const [key, chunk] of this.chunks) {
         if (!chunk.terraces || !chunk.group.visible) continue;
         if (Math.abs(x - chunk.wx) > CHUNK_SIZE / 2 + radius ||
             Math.abs(z - chunk.wz) > CHUNK_SIZE / 2 + radius) continue;
         for (let i = chunk.terraces.length - 1; i >= 0; i--) {
           if (!chunk.terraces[i]) continue;
-          const terrace = mountainTerraces[i];
-          const tx = chunk.wx + terrace.x;
-          const tz = chunk.wz + terrace.z;
-          const px = Math.max(tx - terrace.w / 2, Math.min(tx + terrace.w / 2, x));
-          const pz = Math.max(tz - terrace.d / 2, Math.min(tz + terrace.d / 2, z));
-          const dy = Math.max(0, y - terrace.top, -y);
-          const distance = (x - px) ** 2 + (z - pz) ** 2;
-          if (dy > verticalReach || distance > radius * radius || distance >= closest) continue;
-          closest = distance;
-          hitKey = key;
-          hitChunk = chunk;
-          hitIndex = i;
-          hitX = px;
-          hitY = Math.min(terrace.top, Math.max(0.2, y));
-          hitZ = pz;
+          for (const box of mountainTerraces[i].boxes) {
+            const tx = chunk.wx + box.x, tz = chunk.wz + box.z;
+            const px = Math.max(tx - box.w/2, Math.min(tx + box.w/2, x));
+            const pz = Math.max(tz - 1, Math.min(tz + 1, z));
+            const dy = Math.max(0, y - box.h, -y);
+            const distance = (x - px) ** 2 + (z - pz) ** 2;
+            if (dy > verticalReach || distance > radius*radius || distance >= closest) continue;
+            closest = distance;
+            hitKey = key;
+            hitChunk = chunk;
+            hitIndex = i;
+            hitX = px;
+            hitY = Math.min(box.h, Math.max(.2, y));
+            hitZ = pz;
+            hitColor = box.color;
+          }
         }
       }
       if (!hitChunk) return null;
       hitChunk.group.remove(hitChunk.terraces[hitIndex]);
       hitChunk.terraces[hitIndex] = null;
       this.mountainDamage.set(hitKey, (this.mountainDamage.get(hitKey) || 0) | (1 << hitIndex));
-      return { x: hitX, y: hitY, z: hitZ, color: mountainTerraces[hitIndex].color };
+      return { x: hitX, y: hitY, z: hitZ, color: hitColor };
     }
 
     mountainFloorAt(x, z) {
@@ -1376,16 +1406,15 @@
       if (getChunkBiome(cx, cz) !== "mountain") return 0.2;
       const lx = x - cx * CHUNK_SIZE;
       const lz = z - cz * CHUNK_SIZE;
-      let height = 0.2;
+      const cell = mountainHeights[Math.floor((lz+24)/2)*24 + Math.floor((lx+24)/2)];
+      if (!cell) return .2;
       const damage = this.mountainDamage.get(this.chunkKey(cx, cz)) || 0;
-      for (let i = 0; i < mountainTerraces.length; i++) {
-        if (damage & (1 << i)) continue;
-        const terrace = mountainTerraces[i];
-        if (Math.abs(lx - terrace.x) < terrace.w / 2 && Math.abs(lz - terrace.z) < terrace.d / 2) {
-          height = Math.max(height, terrace.top);
-        }
+      const start = cell & 16 ? 5 : 0;
+      const level = cell & 15;
+      for (let i = (level-1) >> 1; i >= 0; i--) {
+        if (!(damage & (1 << (start+i)))) return 2 * Math.min(level, 2*i+2);
       }
-      return height;
+      return .2;
     }
 
     isInWater(x, z) {

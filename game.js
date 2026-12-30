@@ -3851,6 +3851,7 @@
     sunLight.target.updateMatrixWorld();
   }
 
+  let ridgeLift = 0;
   function updateCameraAndSky(dt) {
     // Dynamic third-person follow camera with building collision pull-in + cutaway!
     const pBoost = getPortraitDistBoost();
@@ -3886,6 +3887,16 @@
       );
       if (hitT !== null && hitT > 0.02 && hitT < minHitT) {
         minHitT = hitT;
+      }
+    }
+
+    // Sample the same destructible contour used by movement along the view ray.
+    for (let step = 1; step <= 16; step++) {
+      const t = step / 16;
+      if (t >= minHitT) break;
+      if (world.mountainFloorAt(pivotX + fullOffX*t, pivotZ + fullOffZ*t) > pivotY + fullOffY*t - .8) {
+        minHitT = t;
+        break;
       }
     }
 
@@ -3982,7 +3993,11 @@
     }
 
     camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
-    _camTargetVec.set(player.x, player.y + 3.0, player.z);
+    // Let the skyline enter the frame on approach, easing back as we climb.
+    const ridge = world.mountainFloorAt(pivotX-fullOffX, pivotZ-fullOffZ);
+    const lift = promoRecording || titan ? 0 : Math.min(4.5, Math.max(0, ridge-player.y-6)*.42);
+    ridgeLift += (lift-ridgeLift)*Math.min(1,dt*3);
+    _camTargetVec.set(player.x, player.y + 3.0 + ridgeLift, player.z);
     camLook.lerp(_camTargetVec, Math.min(1, 11 * dt));
     camera.lookAt(camLook);
 
@@ -4214,8 +4229,10 @@
         addSuperCharge(100);
       });
       wireDbg("dbg-mountain", () => {
-        player.x = 89;
-        player.z = -3;
+        dbgPanel.hidden = true;
+        player.x = 92;
+        player.z = 11;
+        camYaw = .14;
         player.y = world.mountainFloorAt(player.x, player.z);
         player.vx = player.vy = player.vz = 0;
         player.climbing = false;
