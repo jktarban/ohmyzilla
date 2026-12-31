@@ -250,7 +250,7 @@
     if (ringInstMesh.instanceColor) ringInstMesh.instanceColor.needsUpdate = true;
   }
 
-  // Pooled 3D Comic Impact Starbursts (single InstancedMesh = 1 draw call!)
+  // Keep the ink visible over debris and walls, below the HUD.
   const starbursts = [];
   const STAR_MAX = IS_MOBILE ? 8 : 12;
   // Paint one transparent comic decal at boot. Every impact shares the same batch.
@@ -304,11 +304,12 @@
   }
   const starGeom = new THREE.PlaneGeometry(2,2);
   const starInstMat = new THREE.MeshBasicMaterial({
-    map: makeImpactMap(), transparent: true, toneMapped: false, depthWrite: false
+    map: makeImpactMap(), transparent: true, toneMapped: false, depthWrite: false, depthTest: false
   });
   const starInstMesh = new THREE.InstancedMesh(starGeom, starInstMat, STAR_MAX);
   starInstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   starInstMesh.frustumCulled = false;
+  starInstMesh.renderOrder = 90;
   fxGroup.add(starInstMesh);
   for (let i = 0; i < STAR_MAX; i++) {
     starInstMesh.setMatrixAt(i, _zeroMatrix);
@@ -325,7 +326,7 @@
     const sb = starbursts[idx];
     starCursor = (starCursor + 1) % STAR_MAX;
     sb.active = true;
-    sb.maxLife = .245;
+    sb.maxLife = .42;
     sb.life = sb.maxLife;
     sb.maxScale = maxScale;
     sb.x = x;
@@ -336,7 +337,7 @@
     _instDummy.position.set(sb.x, sb.y, sb.z);
     _instDummy.lookAt(camera.position);
     _instDummy.rotateZ(sb.rotZ);
-    _instDummy.scale.setScalar(0.5);
+    _instDummy.scale.setScalar(maxScale * .52);
     _instDummy.updateMatrix();
     starInstMesh.setMatrixAt(idx, _instDummy.matrix);
     starInstMesh.instanceMatrix.needsUpdate = true;
@@ -2605,7 +2606,7 @@
         const res = world.destroyBuildingLayer(targetBuilding, bestIdx);
         if (res) {
           attackHit("building");
-          onLayerDestroyed(res, false);
+          onLayerDestroyed(res, false, false, fistX, fistY, fistZ);
           // If Godzilla was climbing and the building was flattened or he lost wall support
           if (player.climbing && targetBuilding.flattened) {
             player.climbing = false;
@@ -2662,15 +2663,15 @@
     }
   }
 
-  function onLayerDestroyed(res, isStomp, fromSuper = false) {
+  function onLayerDestroyed(res, isStomp, fromSuper = false, hitX = player.x, hitY = res.y + .6, hitZ = player.z) {
     audio.playHit();
     if (!fromSuper) hitstopTimer = isStomp ? 0.055 : 0.04;
     const lightBurst = IS_MOBILE && fromSuper;
     camShake = Math.max(camShake, isStomp ? 1.55 : 0.95);
     fovKick = Math.max(fovKick, isStomp ? 7.5 : 4.5);
-    const impactX = Math.max(res.x-res.w/2, Math.min(res.x+res.w/2,player.x));
-    const impactZ = Math.max(res.z-res.d/2, Math.min(res.z+res.d/2,player.z));
-    spawnStarburst(impactX, res.y + 0.6, impactZ, isStomp || res.flattenedNow ? 6.8 : 4.8, isStomp ? 0xfb923c : 0xfef08a);
+    const impactX = Math.max(res.x-res.w/2, Math.min(res.x+res.w/2,hitX));
+    const impactZ = Math.max(res.z-res.d/2, Math.min(res.z+res.d/2,hitZ));
+    spawnStarburst(impactX, hitY, impactZ, isStomp || res.flattenedNow ? 6.8 : 4.8, isStomp ? 0xfb923c : 0xfef08a);
     spawnDustPuffs(res.x, res.y, res.z, lightBurst ? 3 : isStomp ? 10 : 7, Math.max(res.w, res.d) * 0.4, 2.2, 0xf8fafc);
     if (isStomp) {
       spawnShockwave(res.x, res.y + 0.2, res.z, Math.max(res.w, res.d) * 0.72, 0xffffff);
@@ -3913,13 +3914,14 @@
         continue;
       }
       const t = 1 - sb.life / sb.maxLife;
-      const pop = 1 - Math.pow(1 - Math.min(1,t*4),3);
-      const s = .1 + sb.maxScale * .68 * pop * (1 - Math.pow(t,3));
-      sb.rotZ += dt * 1.15;
+      const pop = Math.sin(Math.min(1, t / .18) * Math.PI / 2);
+      const shrink = Math.max(0, (t - .69) / .31);
+      const size = sb.maxScale * (.52 + .33 * pop) * (1 - shrink * shrink);
+      sb.rotZ += dt * .48;
       _instDummy.position.set(sb.x, sb.y, sb.z);
       _instDummy.lookAt(camera.position);
       _instDummy.rotateZ(sb.rotZ);
-      _instDummy.scale.setScalar(s);
+      _instDummy.scale.setScalar(size);
       _instDummy.updateMatrix();
       starInstMesh.setMatrixAt(i, _instDummy.matrix);
     }
