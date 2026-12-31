@@ -253,21 +253,58 @@
   // Pooled 3D Comic Impact Starbursts (single InstancedMesh = 1 draw call!)
   const starbursts = [];
   const STAR_MAX = IS_MOBILE ? 8 : 12;
-  const starShape = new THREE.Shape();
-  for (let p = 0; p < 16; p++) {
-    const ang = (p / 16) * Math.PI * 2;
-    const rad = p % 2 === 0 ? 1.0 : 0.45;
-    if (p === 0) starShape.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
-    else starShape.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+  // Paint one transparent comic decal at boot. Every impact shares the same batch.
+  function makeImpactMap() {
+    const sheet = document.createElement("canvas");
+    sheet.width = sheet.height = 512;
+    const ink = sheet.getContext("2d");
+    ink.translate(256,256);
+    ink.lineJoin = "round";
+    ink.strokeStyle = "#180f24";
+    function fill(color, width) {
+      ink.fillStyle = color;
+      ink.fill();
+      ink.lineWidth = width;
+      ink.stroke();
+    }
+    for (let i = 0; i < 12; i++) {
+      ink.rotate(Math.PI/6);
+      ink.beginPath();
+      if (i % 3) {
+        ink.moveTo(170,0);
+        ink.lineTo(230,-10);
+        ink.lineTo(247,7);
+        ink.closePath();
+      } else ink.arc(206,0,14,0,Math.PI*2);
+      fill(i % 2 ? "#ffdf23" : "#ff3528",6);
+    }
+    function burst(scale,color,width) {
+      ink.beginPath();
+      for (let i=0; i<26; i++) {
+        const angle = i*Math.PI/13;
+        const radius = scale*(i%2 ? 111 : 185+29*Math.sin(i*4));
+        ink.lineTo(Math.cos(angle)*radius,Math.sin(angle)*radius*.88);
+      }
+      ink.closePath();
+      fill(color,width);
+    }
+    burst(1,"#ffdf22",12);
+    burst(.79,"#ff3026",6);
+    burst(.55,"#fffdf3",7);
+    ink.fillStyle = "#521329";
+    for (let x=-45;x<=45;x+=10) for (let y=-40;y<=40;y+=10) {
+      if (x*x+y*y > 2100 || x+y < 0) continue;
+      ink.beginPath();
+      ink.arc(x,y,(x+y)/23+.4,0,Math.PI*2);
+      ink.fill();
+    }
+    const map = new THREE.CanvasTexture(sheet);
+    map.encoding = THREE.sRGBEncoding;
+    return map;
   }
-  starShape.closePath();
-  const starGeom = new THREE.ShapeGeometry(starShape);
+  const starGeom = new THREE.PlaneGeometry(2,2);
   const starInstMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
+    map: makeImpactMap(), transparent: true, toneMapped: false, depthWrite: false
   });
   const starInstMesh = new THREE.InstancedMesh(starGeom, starInstMat, STAR_MAX);
   starInstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -280,6 +317,7 @@
   }
   starInstMesh.instanceMatrix.needsUpdate = true;
   if (starInstMesh.instanceColor) starInstMesh.instanceColor.needsUpdate = true;
+  const impactWhite = new THREE.Color(0xffffff);
   let starCursor = 0;
 
   function spawnStarburst(x, y, z, maxScale = 4.2, color = 0xfef08a) {
@@ -287,14 +325,14 @@
     const sb = starbursts[idx];
     starCursor = (starCursor + 1) % STAR_MAX;
     sb.active = true;
-    sb.maxLife = 0.22;
+    sb.maxLife = .245;
     sb.life = sb.maxLife;
     sb.maxScale = maxScale;
     sb.x = x;
     sb.y = y;
     sb.z = z;
-    sb.rotZ = Math.random() * 3;
-    starInstMesh.setColorAt(idx, _instColor.setHex(color));
+    sb.rotZ = (Math.random() - .5) * .9;
+    starInstMesh.setColorAt(idx, _instColor.setHex(color).lerp(impactWhite, .78));
     _instDummy.position.set(sb.x, sb.y, sb.z);
     _instDummy.lookAt(camera.position);
     _instDummy.rotateZ(sb.rotZ);
@@ -719,6 +757,7 @@
   }
 
   function triggerSuper(move) {
+    if (player.recoil > 0) return;
     if (player.dead || isPaused || superCharge < 100 || activeSuper || player.whipTimer > 0) return;
     const choice = Math.random();
     if (currentMission?.type === "roll" && !missionTransitioning) {
@@ -1505,6 +1544,57 @@
     spawnComicPopup(player.x, player.y + 5.2, player.z, T("+{0} HP ❤️", amount), "heal");
   }
 
+  const recoilDuration = .36;
+  function beginRecoil(hx, hz) {
+    const dx = player.x - hx, dz = player.z - hz;
+    const dist = Math.hypot(dx,dz);
+    player.recoilX = dist > .05 ? dx/dist : -Math.sin(player.facing);
+    player.recoilZ = dist > .05 ? dz/dist : -Math.cos(player.facing);
+    player.recoil = recoilDuration;
+    player.climbing = player.grounded = player.stompQueued = false;
+    player.standingBuilding = player.climbBuilding = null;
+    player.punchTimer = player.whipTimer = 0;
+    player.vy = 8;
+    player.airbornePeakY = player.y;
+  }
+
+  function advanceRecoil(dt) {
+    const before = player.recoil / recoilDuration;
+    player.recoil = Math.max(0, player.recoil - dt);
+    const after = player.recoil / recoilDuration;
+    // Integrate the deceleration exactly and sample the path even on slow frames.
+    const distance = 7 * (before*before - after*after);
+    const steps = Math.max(1,Math.ceil(distance/.7));
+    player.vx = player.vz = 0;
+    for (let n=0;n<steps;n++) {
+      player.x += player.recoilX * distance/steps;
+      player.z += player.recoilZ * distance/steps;
+      for (let i=0;i<world.activeBuildings.length;i++) {
+        const b = world.activeBuildings[i];
+        if (b.flattened || !b.layers.length || Math.abs(player.x-b.x) >= b.w/2+player.radius ||
+            Math.abs(player.z-b.z) >= b.d/2+player.radius || player.y >= world.getBuildingTopY(b)-.5) continue;
+        // Persist every floor but emit one crash. Passive damage earns no attack credit.
+        let result;
+        for (let j=b.layers.length-1;j>=0;j--) result = world.destroyBuildingLayer(b,j);
+        if (result) {
+          enemies.callbacks.onEnemyDestroyLayer(result);
+          audio.playHit();
+          spawnStarburst(player.x,player.y+2,player.z,4.2);
+        }
+      }
+      for (let i=0;i<world.activeProps.length;i++) {
+        const prop = world.activeProps[i];
+        if (prop.destroyed || player.y > (prop.kind === "bridge" ? 9 : 2.2) ||
+            Math.hypot(prop.x-player.x,prop.z-player.z) >= prop.radius+player.radius) continue;
+        if (world.destroyProp(prop)) {
+          enemies.callbacks.onEnemySmashProp(prop);
+          audio.playHit();
+          spawnStarburst(prop.x,player.y+1,prop.z,3);
+        }
+      }
+    }
+  }
+
   function hurtPlayer(damage, hx, hy, hz) {
     if (player.invulnTimer > 0 || player.dead || activeSuper === "spin" || promoRecording) return;
     if (window.poki) window.poki.milestone("combat", "damage", "received");
@@ -1518,7 +1608,8 @@
       heart.rescue = true;
       if (window.poki) window.poki.milestone("recovery", "heart", "offered");
     }
-    player.invulnTimer = 0.55;
+    player.invulnTimer = 1.55;
+    if (player.hp > 0) beginRecoil(hx, hz);
     player.squashY = 0.75;
     player.squashXZ = 1.25;
     camShake = Math.max(camShake, 0.9);
@@ -1743,6 +1834,7 @@
     player.squashY = player.squashXZ = 1;
     zilla.leftLeg.rotation.x = zilla.rightLeg.rotation.x = 0;
     player.hp = player.maxHp;
+    player.recoil = 0;
     player.invulnTimer = 1.4;
     player.punchTimer = 0;
     player.punchCooldown = 0;
@@ -1856,6 +1948,7 @@
   }
 
   function handleEnemyHitResult(r, isStomp = false) {
+    audio.playHit();
     if (r.killed) {
       if (window.poki) window.poki.milestone("combat", r.isTitan ? "titan" : r.isBoss ? "miniboss" : "enemy", "defeated");
       if (r.isTitan) {
@@ -1890,7 +1983,7 @@
         spawnHeartPickup(r.x, r.y + 1.5, r.z, true);
       }
     } else {
-      audio.playPunchSwing();
+      spawnStarburst(r.x,r.y+1,r.z,3.5);
       camShake = Math.max(camShake, 0.35);
       spawnDebrisBurst(r.x, r.y, r.z, 8, [r.tint, 0xfef08a], 0.8, 10, [0.3, 0.6]);
       spawnComicPopup(r.x, r.y + 1.5, r.z, T("WHAM!"), "");
@@ -1919,7 +2012,9 @@
     onLaunchedBuilding(result) {
       onLayerDestroyed(result, false, true);
     },
-    onLaunchStart() {
+    onLaunchStart(enemy) {
+      audio.playHit();
+      spawnStarburst(enemy.x,enemy.y+1,enemy.z,3.8);
       skill("bowled");
       skill("enemy-launch");
     },
@@ -2031,6 +2126,7 @@
     stompQueued: false,
     hp: 100,
     maxHp: 100,
+    recoil: 0, recoilX: 0, recoilZ: 0,
     invulnTimer: 0,
     koTimer: 0,
     dead: false,
@@ -2267,6 +2363,7 @@
   }
 
   function triggerJump() {
+    if (player.recoil > 0) return;
     if (isPaused || player.dead || activeSuper === "roll" || activeSuper === "spin") return;
     resumeAutomaticRun();
     respond("jump");
@@ -2428,6 +2525,7 @@
   }
 
   function triggerPunch() {
+    if (player.recoil > 0) return;
     if (activeSuper === "roll" || activeSuper === "spin") return;
     if (isPaused || player.dead || player.punchCooldown > 0 || player.whipTimer > 0) return;
     // The normal finisher stays on the ground. Keep wall and air punches
@@ -2565,11 +2663,14 @@
   }
 
   function onLayerDestroyed(res, isStomp, fromSuper = false) {
+    audio.playHit();
     if (!fromSuper) hitstopTimer = isStomp ? 0.055 : 0.04;
     const lightBurst = IS_MOBILE && fromSuper;
     camShake = Math.max(camShake, isStomp ? 1.55 : 0.95);
     fovKick = Math.max(fovKick, isStomp ? 7.5 : 4.5);
-    spawnStarburst(res.x, res.y + 0.6, res.z, isStomp || res.flattenedNow ? 6.8 : 4.8, isStomp ? 0xfb923c : 0xfef08a);
+    const impactX = Math.max(res.x-res.w/2, Math.min(res.x+res.w/2,player.x));
+    const impactZ = Math.max(res.z-res.d/2, Math.min(res.z+res.d/2,player.z));
+    spawnStarburst(impactX, res.y + 0.6, impactZ, isStomp || res.flattenedNow ? 6.8 : 4.8, isStomp ? 0xfb923c : 0xfef08a);
     spawnDustPuffs(res.x, res.y, res.z, lightBurst ? 3 : isStomp ? 10 : 7, Math.max(res.w, res.d) * 0.4, 2.2, 0xf8fafc);
     if (isStomp) {
       spawnShockwave(res.x, res.y + 0.2, res.z, Math.max(res.w, res.d) * 0.72, 0xffffff);
@@ -2637,6 +2738,7 @@
 
   function smashCarWithJuice(car, melee = false, source = "") {
     if (!world.smashCar(car)) return;
+    audio.playHit();
     if (melee) attackHit("car");
     else if (source) skill(source, true);
     audio.playCarSmash();
@@ -2653,6 +2755,8 @@
 
   function smashTreeWithJuice(tree, melee = false, source = "") {
     if (!world.destroyTree(tree)) return;
+    audio.playHit();
+    spawnStarburst(tree.x, 2, tree.z, 3.1);
     if (melee) attackHit("tree");
     else if (source) skill(source, true);
     audio.playTreeSnap();
@@ -2664,6 +2768,8 @@
 
   function smashPropWithJuice(prop, melee = false, source = "") {
     if (!world.destroyProp(prop)) return;
+    audio.playHit();
+    spawnStarburst(prop.x, (prop.y || 0)+1, prop.z, 3.1);
     if (melee) attackHit("prop");
     else if (source) skill(source, true);
     if (prop.kind === "fuel") {
@@ -2730,6 +2836,8 @@
 
   function launchDistrictToy(prop, dirX, dirZ, melee = true) {
     if (!world.destroyProp(prop)) return;
+    audio.playHit();
+    spawnStarburst(prop.x, (prop.y || 0)+1, prop.z, 3.1);
     if (melee) attackHit("prop");
     skill("bowled");
     skill("toy-launch");
@@ -3008,7 +3116,8 @@
     const wishX = rightX * ix - forwardX * iz;
     const wishZ = rightZ * ix - forwardZ * iz;
 
-    if (activeSuper === "roll") {
+    const recoiling = player.recoil > 0;
+    if (!recoiling && activeSuper === "roll") {
       const aim = route.first && !route.first.flattened ? route.first : route.second;
       if (mag <= .12 && currentMission.type === "roll" && !missionTransitioning && aim && !aim.flattened) {
         player.facing = Math.atan2(aim.x-player.x, aim.z-player.z);
@@ -3143,7 +3252,7 @@
     player.vz += (wishZ * moveSpeed - player.vz) * Math.min(1, accel * dt);
 
     // Jetpack vertical thrust while holding Space or Jump button!
-    if (activeSuper !== "spin" && activeRide === "jetpack" && (keys.Space || jumpBtnHeld)) {
+    if (!recoiling && activeSuper !== "spin" && activeRide === "jetpack" && (keys.Space || jumpBtnHeld)) {
       player.grounded = false;
       player.vy = Math.min(20, player.vy + 78 * dt);
       if (player.y > 28) player.vy = Math.min(player.vy, 0);
@@ -3157,7 +3266,7 @@
       spawnDebrisBurst(player.x, player.y + 0.2, player.z, 2, [0xfacc15, 0xf97316], 0.5, 5, [0.18, 0.3]);
     }
 
-    if (mag > 0.12 && player.punchTimer <= 0.14) {
+    if (!recoiling && mag > 0.12 && player.punchTimer <= 0.14) {
       const targetFacing = Math.atan2(wishX, wishZ);
       let diff = targetFacing - player.facing;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -3165,6 +3274,7 @@
       player.facing += diff * Math.min(1, 13 * dt);
     }
 
+    if (recoiling) advanceRecoil(dt);
     // Apply horizontal movement
     player.x += player.vx * dt;
     player.z += player.vz * dt;
@@ -3228,7 +3338,7 @@
 
         // Attach to climb on ANY ride (wall-riding a skyscraper on a skateboard/bulldozer/pogo is ridiculous fun!)
         const pushingIntoWall = wishX * (-nx) + wishZ * (-nz) > 0.35;
-        if (activeSuper !== "spin" && pushingIntoWall && topY > 2.5) {
+        if (!recoiling && activeSuper !== "spin" && pushingIntoWall && topY > 2.5) {
           respond("climb");
           skill("climb");
           if (window.poki) window.poki.milestone("controls", "wall", "climbed");
@@ -3542,7 +3652,7 @@
       // 🚜 BULLDOZER ANIMATION: Heavy vibrating engine rumble, leaning forward, pumping fists!
       const rumble = Math.sin(time * 38) * 0.04;
       zilla.bodyPivot.position.y = 0.48 + rumble;
-      zilla.rideMounts.bulldozer.position.y = 0.2 - rumble * 0.5;
+      zilla.rideMounts.bulldozer.position.y = -.43 - rumble;
       zilla.torsoGroup.position.y = 2.55 + Math.abs(rumble) * 1.5;
       zilla.torsoGroup.rotation.y *= 0.8;
       zilla.torsoGroup.rotation.x = moving ? 0.24 : 0.12;
@@ -3664,7 +3774,21 @@
 
     zilla.tailArc.visible = false;
     zilla.tail1.scale.z = 1;
-    if (activeSuper === "roll") {
+    if (player.recoil > 0) {
+      const t = 1 - player.recoil/recoilDuration;
+      const bend = Math.sin(Math.PI*Math.sqrt(t)) * (gentleKO.matches ? .45 : 1);
+      const back = -player.recoilX*Math.sin(player.facing) - player.recoilZ*Math.cos(player.facing);
+      const side = player.recoilX*Math.cos(player.facing) - player.recoilZ*Math.sin(player.facing);
+      zilla.torsoGroup.rotation.set(-.68*back*bend, .25*side*bend, -.65*side*bend);
+      zilla.headPivot.rotation.x = -.32*bend;
+      zilla.jawPivot.rotation.x = .72*bend;
+      zilla.leftArm.rotation.set(-1.15*bend,0,-.95*bend);
+      zilla.rightArm.rotation.set(-1.15*bend,0,.95*bend);
+      zilla.leftLeg.rotation.x = -.91*bend;
+      zilla.rightLeg.rotation.x = .58*bend;
+      zilla.tail1.rotation.x = .51*bend;
+      zilla.tail2.rotation.x = zilla.tail3.rotation.x = .24*bend;
+    } else if (activeSuper === "roll") {
       const spin = (SUPER_DURATION - superTimer) * ROLL_SPEED / 2;
       zilla.root.rotation.x = spin;
       zilla.root.position.y += 2.05 * (1 - Math.cos(spin));
@@ -3789,8 +3913,9 @@
         continue;
       }
       const t = 1 - sb.life / sb.maxLife;
-      const s = Math.max(0.01, (0.6 + Math.sin(t * Math.PI * 0.85) * sb.maxScale) * (1 - t * 0.65));
-      sb.rotZ += dt * 10;
+      const pop = 1 - Math.pow(1 - Math.min(1,t*4),3);
+      const s = .1 + sb.maxScale * .68 * pop * (1 - Math.pow(t,3));
+      sb.rotZ += dt * 1.15;
       _instDummy.position.set(sb.x, sb.y, sb.z);
       _instDummy.lookAt(camera.position);
       _instDummy.rotateZ(sb.rotZ);
@@ -4249,6 +4374,19 @@
             e.y = 0.2;
           }
         }
+      });
+      wireDbg("dbg-recoil", () => {
+        if (isPaused || player.dead || activeSuper || player.hp <= 15) return;
+        const b = nearestWall();
+        if (!b || b.flattened) return;
+        registerFirstInput();
+        dbgPanel.hidden = true;
+        player.x = b.x;
+        player.z = b.z + b.d/2 + 3;
+        player.y = .2;
+        player.facing = 0;
+        player.invulnTimer = 0;
+        hurtPlayer(10,player.x,2,player.z+2);
       });
       wireDbg("dbg-bait", () => {
         const building = world.activeBuildings.find(candidate => !candidate.flattened && candidate.layers.length > 2);
@@ -4751,7 +4889,7 @@
     const _tUpd0 = performance.now();
     animateGodzilla(dt, time);
     // Blink briefly during post-hit i-frames
-    zilla.root.visible = player.hp === player.maxHp || player.invulnTimer <= 0 || Math.floor(time * 22) % 2 === 0;
+    zilla.root.visible = player.hp === player.maxHp || player.invulnTimer > .5 || gentleKO.matches || player.invulnTimer <= 0 || Math.floor(time * 22) % 2 === 0;
     world.updateBuildings(dt);
     world.updateCars(dt, player.x, player.z);
     world.updateRides(dt, time);

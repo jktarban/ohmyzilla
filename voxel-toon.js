@@ -2038,14 +2038,60 @@
       { x: 0, y: 0.45, z: 0, w: 1.15, h: 0.32, d: 1.15, color: 0xf97316 },
       { x: 0, y: 0.05, z: 0, w: 0.95, h: 0.45, d: 0.95, color: 0x1e293b }, // rubber bounce tip
     ],
-    bulldozer: [
-      { x: 0, y: 1.0, z: 2.15, w: 4.4, h: 1.75, d: 0.65, color: 0xfacc15 }, // giant yellow plow blade
-      { x: 0, y: 1.75, z: 2.15, w: 4.5, h: 0.28, d: 0.72, color: 0x1e293b }, // hazard top bar
-      { x: -1.7, y: 0.7, z: 0.4, w: 0.7, h: 1.1, d: 3.4, color: 0x1e293b }, // tread L
-      { x: 1.7, y: 0.7, z: 0.4, w: 0.7, h: 1.1, d: 3.4, color: 0x1e293b }, // tread R
-      { x: 0, y: 0.85, z: 0.2, w: 3.0, h: 0.8, d: 3.0, color: 0xeab308 }, // chassis
-    ],
+    bulldozer: buildDozer(false),
+    dozerMounted: buildDozer(true),
   };
+
+  function buildDozer(mounted) {
+    const parts = [];
+    const box = (x,y,z,w,h,d,color) => parts.push({x,y,z,w,h,d,color});
+    const gold = 0xffbe08, amber = 0xe57905, tire = 0x182034, steel = 0x65758a;
+    // Low engine deck, glass cab, overhanging canopy and exhaust.
+    box(0,.72,-.2,3.65,1.05,4.5,amber);
+    box(0,1.36,.95,2.95,.74,1.95,gold);
+    box(0,1.42,1.94,1.8,.65,.14,tire);
+    // Leave a central channel for the rider and tail on the equipped version.
+    if (mounted) {
+      for (const side of [-1,1]) {
+        box(side*1.29,2.04,-1.12,.15,1.04,1.98,0x32bfe5);
+        box(side*1.29,2.78,-1.12,.43,.25,2.32,gold);
+        box(side*1.29,3,-1.83,.32,.22,.39,0xff531b);
+      }
+    } else {
+      box(0,1.95,-1.12,2.55,1.52,1.9,tire);
+      box(0,2.04,-1.12,2.63,1.04,1.98,0x32bfe5);
+      box(0,2.78,-1.12,3.02,.25,2.32,gold);
+      box(0,2.98,-1.83,.54,.25,.5,0xff531b);
+    }
+    box(1.23,2.15,.78,.26,1.38,.26,tire);
+    box(1.23,2.86,.83,.38,.18,.42,steel);
+    for (const side of [-1,1]) {
+      for (const z of [-2.06,-.18]) box(side*1.27,2,z,.21,1.28,.23,gold);
+      box(side*1.21,1.54,1.97,.41,.32,.15,0xffffcf);
+      box(side*1.3,.89,-2.49,.51,.26,.17,0xff351b);
+      // Caterpillar belts with individual shoes, rollers and hydraulic push arms.
+      box(side*1.92,.64,-.26,1.01,1.24,4.42,tire);
+      box(side*1.92,1.39,-.24,1.12,.19,4.55,gold);
+      for(let i=0;i<5;i++) {
+        const z = -1.99+i*.86;
+        box(side*2.44,.64,z,.16,.68,.67,steel);
+        box(side*2.54,.64,z,.1,.36,.35,gold);
+      }
+      for(let i=0;i<10;i++) box(side*1.92,.64,-2.4+i*.48,1.07,1.34,.22,0x354154);
+      box(side*1.47,.69,1.97,.37,.39,2.19,steel);
+      box(side*1.47,1.1,2.29,.28,.24,1.06,0xe0edf4);
+      box(side*2.77,1,2.99,.29,1.86,.91,amber);
+    }
+    // Scooped blade, reinforced lip, high contrast stripes and digging teeth.
+    box(0,.97,2.69,5.48,1.76,.46,gold);
+    box(0,1.88,2.76,5.78,.23,.63,amber);
+    box(0,.21,3.08,5.88,.32,.86,steel);
+    for(let i=-3;i<=3;i++) {
+      box(i*.79,.06,3.55,.42,.22,.53,0xdde6ec);
+      box(i*.79,1.61,2.95,.38,.34,.09,tire);
+    }
+    return parts;
+  }
 
   let sharedRideHaloGeom = null;
   const sharedRideHaloMats = new Map();
@@ -2053,9 +2099,10 @@
 
   VoxelToon.createRideMesh = function (kind, withHalo = true) {
     VoxelToon.init();
-    const boxes = rideBoxes[kind] || rideBoxes.skateboard;
+    const key = kind === "bulldozer" && !withHalo ? "dozerMounted" : kind;
+    const boxes = rideBoxes[key] || rideBoxes.skateboard;
     const group = new THREE.Group();
-    let cached = ridePartCache.get(kind);
+    let cached = ridePartCache.get(key);
     if (!cached) {
       const geom = VoxelToon.buildVoxelGeometry(boxes);
       const outBoxes = boxes.map((b) => ({
@@ -2065,7 +2112,7 @@
       }));
       const outGeom = VoxelToon.buildVoxelGeometry(outBoxes);
       cached = { geom, outGeom };
-      ridePartCache.set(kind, cached);
+      ridePartCache.set(key, cached);
     }
     const part = new THREE.Group();
     const body = new THREE.Mesh(cached.geom, VoxelToon.getToonVertexMaterial());

@@ -12,6 +12,7 @@ const AUDIO_FILES = {
   climb: "assets/audio/climb.wav",
   jump: "assets/audio/jump.wav",
   punch: "assets/audio/punch.wav",
+  impact: "assets/audio/impact.wav",
   "layer-smash": "assets/audio/layer-smash.wav",
   "roof-stomp": "assets/audio/roof-stomp.wav",
   "stack-land": "assets/audio/stack-land.wav",
@@ -35,7 +36,8 @@ const SFX_LEVELS = {
   footstep: 0.16,
   climb: 0.14,
   jump: 0.24,
-  punch: 0.28,
+  punch: .23,
+  impact: .42,
   "layer-smash": 0.24,
   "roof-stomp": 0.28,
   "stack-land": 0.16,
@@ -226,6 +228,13 @@ class KaijuAudio {
       gainScale: 1.0,
       maxVoices: 2,
     });
+  }
+
+  playHit() {
+    const now = performance.now();
+    if (now - (this.lastContact ?? -Infinity) < 85) return;
+    this.lastContact = now;
+    this.playBuffer("impact", { pitch: .94 + Math.random()*.12, maxVoices: 2 });
   }
 
   playPunchSwing() {

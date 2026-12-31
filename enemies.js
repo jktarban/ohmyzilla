@@ -442,7 +442,7 @@
       enemy.launchVy = lift;
       enemy.launchDamage = damage;
       enemy.launchTime = LAUNCH_DURATION;
-      this.callbacks.onLaunchStart?.();
+      this.callbacks.onLaunchStart?.(enemy);
       enemy.launchTop = enemy.y + enemy.markerHeight - 0.55;
       // Capture the posed rig once so the tumble clears the ground at every angle.
       const group = enemy.group;

@@ -51,7 +51,7 @@ Keep the public title **OhMyZilla** and use the existing **Phaser Launcher** pro
 
 ## Audio & builds
 
-- **Local Stable Audio 3 MLX workflow**: Generate all runtime audio with `/Users/pantoygames/REELS/audio-tools/stable-audio-3/optimized/mlx/sa3` (`--dit sm-music` for subtle looping BGM, `--dit sm-sfx` with `--seconds 1.5` or longer to avoid `same-s` decoder clipping spikes at `1.2s`).
+- **Local Stable Audio 3 MLX workflow**: Generate all runtime audio with `/Users/pantoy/stable-audio-3/optimized/mlx/sa3` (`--dit sm-music` for subtle looping BGM, `--dit sm-sfx` with `--seconds 1.5` or longer to avoid `same-s` decoder clipping spikes at `1.2s`).
 - **Clean mix & polyphony** (`audio.js`): Subtle low-passed BGM (`0.11`) with automatic ducking under big smashes, moderate master gain (`0.68`), short cooldowns and voice caps on `playLayerSmash`, `playStackLand`, and `playEnemyShot` so destruction stays punchy without getting noisy. Reuse the standard smash SFX on the final building layer.
 - **Poki & Normal builds**: Use `poki-platform.js`, `tools/build-poki.cjs`, `Build for Poki.command`, and `Build for Normal.command`. Always run `node tools/build-poki.cjs --check` and `node tools/build-poki.cjs --normal --check` after edits so standalone builds remain free of platform SDK references.
 
