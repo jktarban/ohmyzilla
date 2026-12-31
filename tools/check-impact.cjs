@@ -22,7 +22,7 @@ for (const fps of [15,30,60,120]) {
     destroyProp(p){p.destroyed=true;return true;}
   };
   const ctx = {window:{},player,world,activeSuper:null,promoRecording:false,rescueUsed:false,camShake:0,
-    spawnStarburst(){},spawnDebrisBurst(){},updateHpHUD(){},hud:{flash(){}},
+    spawnImpact(){},spawnDebrisBurst(){},updateHpHUD(){},hud:{flash(){}},
     audio:{playHit(){},playZillaHurt(){hits++;}},
     enemies:{wave:1,callbacks:{
       onEnemyDestroyLayer(r){assert.ok(r.flattenedNow);crashes++;},
@@ -59,5 +59,9 @@ audio.playHit();
 audio.playHit();
 now=100;
 audio.playHit();
-assert.deepEqual(sounds,["punch","impact","impact"]);
+assert.deepEqual(sounds,["punch","impact"]);
+now=125;
+audio.playHit();
+audio.playZillaHurt();
+assert.deepEqual(sounds,["punch","impact","impact","zilla-hurt"]);
 console.log("Knockback path, immunity, wall and prop collisions, swing and contact audio passed.");

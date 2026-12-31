@@ -37,7 +37,7 @@ const SFX_LEVELS = {
   climb: 0.14,
   jump: 0.24,
   punch: .23,
-  impact: .42,
+  impact: .57,
   "layer-smash": 0.24,
   "roof-stomp": 0.28,
   "stack-land": 0.16,
@@ -45,7 +45,7 @@ const SFX_LEVELS = {
   "tree-snap": 0.24,
   "enemy-alert": 0.24,
   "enemy-shot": 0.14,
-  "zilla-hurt": 0.22,
+  "zilla-hurt": .78,
   "heart-pickup": 0.36,
   "ride-pickup": 0.34,
   "atomic-breath": 0.32,
@@ -232,9 +232,9 @@ class KaijuAudio {
 
   playHit() {
     const now = performance.now();
-    if (now - (this.lastContact ?? -Infinity) < 85) return;
+    if (now - (this.lastContact ?? -Infinity) < 125) return;
     this.lastContact = now;
-    this.playBuffer("impact", { pitch: .94 + Math.random()*.12, maxVoices: 2 });
+    this.playBuffer("impact", { pitch: .91 + Math.random()*.12, maxVoices: 2, duckSec: .15 });
   }
 
   playPunchSwing() {

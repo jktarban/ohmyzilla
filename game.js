@@ -250,98 +250,11 @@
     if (ringInstMesh.instanceColor) ringInstMesh.instanceColor.needsUpdate = true;
   }
 
-  // Keep the ink visible over debris and walls, below the HUD.
-  const starbursts = [];
-  const STAR_MAX = IS_MOBILE ? 8 : 12;
-  // Paint one transparent comic decal at boot. Every impact shares the same batch.
-  function makeImpactMap() {
-    const sheet = document.createElement("canvas");
-    sheet.width = sheet.height = 512;
-    const ink = sheet.getContext("2d");
-    ink.translate(256,256);
-    ink.lineJoin = "round";
-    ink.strokeStyle = "#180f24";
-    function fill(color, width) {
-      ink.fillStyle = color;
-      ink.fill();
-      ink.lineWidth = width;
-      ink.stroke();
-    }
-    for (let i = 0; i < 12; i++) {
-      ink.rotate(Math.PI/6);
-      ink.beginPath();
-      if (i % 3) {
-        ink.moveTo(170,0);
-        ink.lineTo(230,-10);
-        ink.lineTo(247,7);
-        ink.closePath();
-      } else ink.arc(206,0,14,0,Math.PI*2);
-      fill(i % 2 ? "#ffdf23" : "#ff3528",6);
-    }
-    function burst(scale,color,width) {
-      ink.beginPath();
-      for (let i=0; i<26; i++) {
-        const angle = i*Math.PI/13;
-        const radius = scale*(i%2 ? 111 : 185+29*Math.sin(i*4));
-        ink.lineTo(Math.cos(angle)*radius,Math.sin(angle)*radius*.88);
-      }
-      ink.closePath();
-      fill(color,width);
-    }
-    burst(1,"#ffdf22",12);
-    burst(.79,"#ff3026",6);
-    burst(.55,"#fffdf3",7);
-    ink.fillStyle = "#521329";
-    for (let x=-45;x<=45;x+=10) for (let y=-40;y<=40;y+=10) {
-      if (x*x+y*y > 2100 || x+y < 0) continue;
-      ink.beginPath();
-      ink.arc(x,y,(x+y)/23+.4,0,Math.PI*2);
-      ink.fill();
-    }
-    const map = new THREE.CanvasTexture(sheet);
-    map.encoding = THREE.sRGBEncoding;
-    return map;
-  }
-  const starGeom = new THREE.PlaneGeometry(2,2);
-  const starInstMat = new THREE.MeshBasicMaterial({
-    map: makeImpactMap(), transparent: true, toneMapped: false, depthWrite: false, depthTest: false
-  });
-  const starInstMesh = new THREE.InstancedMesh(starGeom, starInstMat, STAR_MAX);
-  starInstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  starInstMesh.frustumCulled = false;
-  starInstMesh.renderOrder = 90;
-  fxGroup.add(starInstMesh);
-  for (let i = 0; i < STAR_MAX; i++) {
-    starInstMesh.setMatrixAt(i, _zeroMatrix);
-    starInstMesh.setColorAt(i, _instColor.setHex(0xfef08a));
-    starbursts.push({ active: false, x: 0, y: 0, z: 0, rotZ: 0, life: 0, maxLife: 0.22, maxScale: 4 });
-  }
-  starInstMesh.instanceMatrix.needsUpdate = true;
-  if (starInstMesh.instanceColor) starInstMesh.instanceColor.needsUpdate = true;
-  const impactWhite = new THREE.Color(0xffffff);
-  let starCursor = 0;
-
-  function spawnStarburst(x, y, z, maxScale = 4.2, color = 0xfef08a) {
-    const idx = starCursor;
-    const sb = starbursts[idx];
-    starCursor = (starCursor + 1) % STAR_MAX;
-    sb.active = true;
-    sb.maxLife = .42;
-    sb.life = sb.maxLife;
-    sb.maxScale = maxScale;
-    sb.x = x;
-    sb.y = y;
-    sb.z = z;
-    sb.rotZ = (Math.random() - .5) * .9;
-    starInstMesh.setColorAt(idx, _instColor.setHex(color).lerp(impactWhite, .78));
-    _instDummy.position.set(sb.x, sb.y, sb.z);
-    _instDummy.lookAt(camera.position);
-    _instDummy.rotateZ(sb.rotZ);
-    _instDummy.scale.setScalar(maxScale * .52);
-    _instDummy.updateMatrix();
-    starInstMesh.setMatrixAt(idx, _instDummy.matrix);
-    starInstMesh.instanceMatrix.needsUpdate = true;
-    if (starInstMesh.instanceColor) starInstMesh.instanceColor.needsUpdate = true;
+  function spawnImpact(x, y, z, scale = 4.2) {
+    if (promoRecording) return;
+    projVec.set(x,y,z).project(camera);
+    if (projVec.z > 1 || projVec.z < -1 || Math.abs(projVec.x) > 1 || Math.abs(projVec.y) > 1) return;
+    hud.impact((1 + projVec.x) * innerWidth / 2, (1 - projVec.y) * innerHeight / 2, scale, performance.now());
   }
 
   // Pooled Chunky Cartoon Voxel Dust Puffs (single InstancedMesh = 1 draw call!)
@@ -521,7 +434,7 @@
         skill("heart", true);
         audio.playHeartPickup(p.golden);
         hud.flash("hit-heal", 160);
-        spawnStarburst(p.x, p.y + 0.6, p.z, p.golden ? 5.2 : 3.8, p.golden ? 0xfef08a : 0xff6b9d);
+        spawnImpact(p.x, p.y + 0.6, p.z, p.golden ? 5.2 : 3.8);
         if (p.rescue) {
           if (window.poki) window.poki.milestone("recovery", "heart", "collected");
         }
@@ -661,8 +574,6 @@
 
   // 3D-projected Comic Text Popup (pre-allocated pool — ZERO DOM createElement/remove during combat!)
   const projVec = new THREE.Vector3();
-  const SMASH_WORDS = ["SMASH!", "CRUNCH!", "POW!", "BAM!", "WHAM!", "BOOM!"];
-  const STOMP_WORDS = ["STOMP!", "KABOOM!", "CRUSH!", "KER-SLAM!", "MEGA STOMP!"];
   let lastPopupTime = 0;
 
   function spawnComicPopup(worldX, worldY, worldZ, text, styleClass = "") {
@@ -845,7 +756,7 @@
     ridePill.hidden = false;
     audio.playRidePickup();
     spawnShockwave(player.x, player.y + 0.3, player.z, 6.5, 0xf97316);
-    spawnStarburst(player.x, player.y + 2.2, player.z, 4.6, 0xfef08a);
+    spawnImpact(player.x, player.y + 2.2, player.z, 4.6);
     spawnComicPopup(player.x, player.y + 5.4, player.z, `${info.icon} ${T(info.name)}!`, "big");
   }
 
@@ -1470,7 +1381,7 @@
     audio.playFuelBoom();
     camShake = Math.max(camShake, 1.05);
     spawnShockwave(fx, 0.35, fz, 12.5, 0xf97316);
-    spawnStarburst(fx, fy + 1.0, fz, 6.5, 0xf97316);
+    spawnImpact(fx, fy + 1.0, fz, 6.5);
     spawnDustPuffs(fx, fy + 0.5, fz, 10, 2.5, 2.6, 0xfed7aa);
     spawnDebrisBurst(fx, fy + 0.6, fz, 24, [0xef4444, 0xf97316, 0xfacc15, 0x1e293b], 2.4, 18, [0.45, 1.1]);
 
@@ -1580,7 +1491,7 @@
         if (result) {
           enemies.callbacks.onEnemyDestroyLayer(result);
           audio.playHit();
-          spawnStarburst(player.x,player.y+2,player.z,4.2);
+          spawnImpact(player.x,player.y+2,player.z,4.2);
         }
       }
       for (let i=0;i<world.activeProps.length;i++) {
@@ -1590,7 +1501,7 @@
         if (world.destroyProp(prop)) {
           enemies.callbacks.onEnemySmashProp(prop);
           audio.playHit();
-          spawnStarburst(prop.x,player.y+1,prop.z,3);
+          spawnImpact(prop.x,player.y+1,prop.z,3);
         }
       }
     }
@@ -1616,7 +1527,7 @@
     camShake = Math.max(camShake, 0.9);
     audio.playZillaHurt();
     hud.flash("hit-hurt", 180);
-    spawnStarburst(hx, hy, hz, 3.8, 0xef4444);
+    spawnImpact(player.x, player.y + 2.3, player.z, 5.2);
     updateHpHUD();
     spawnDebrisBurst(hx, hy, hz, 10, [0xef4444, 0xfef08a, 0x22c55e], 0.9, 10, [0.3, 0.65]);
 
@@ -1704,7 +1615,7 @@
       if (!gentle) {
         spawnShockwave(x,koFloor+.18,z,7,0xffde77);
         spawnDustPuffs(x,koFloor+.38,z,IS_MOBILE ? 6 : 10,2.6,2.1);
-        spawnStarburst(x,koFloor+1.65,z,5.1,0xffb32d);
+        spawnImpact(x,koFloor+1.65,z,5.1);
         camShake = Math.max(camShake,.84);
       }
       audio.playStackLand();
@@ -1851,6 +1762,7 @@
     player.vy = 0;
     player.vz = 0;
     hitstopTimer = 0;
+    hud.clearImpacts();
     camShake = 0;
     // Preserve destruction, but give the next run a reachable first objective.
     const wall = nearestWall() || world.cityDestination(player.x,player.z,"buildings",destination);
@@ -1977,17 +1889,17 @@
       healPlayer(enemies.wave >= 5 ? 4 : 8);
       spawnDebrisBurst(r.x, r.y, r.z, r.isBoss ? 36 : 20, [r.tint, 0xf97316, 0xfef08a, 0x1f2937], r.isBoss ? 2.8 : 1.4, 18, [0.45, 1.1]);
       spawnShockwave(r.x, r.y, r.z, r.isBoss ? 12 : 5.5, 0xfb923c);
-      spawnStarburst(r.x, r.y + 0.5, r.z, r.isBoss ? 8.0 : 5.2, 0xfef08a);
+      spawnImpact(r.x, r.y + 0.5, r.z, r.isBoss ? 8.0 : 5.2);
       spawnDustPuffs(r.x, r.y, r.z, r.isBoss ? 12 : 7, 1.4, 1.8, 0xfef3c7);
-      spawnComicPopup(r.x, r.y + 1.8, r.z, T(r.isBoss ? "BOSS K.O.!" : isStomp ? "CRUSHED!" : "K.O.!"), "big");
+      if (r.isBoss) spawnComicPopup(r.x, r.y + 5, r.z, T("BOSS K.O.!"), "big");
       if (r.isBoss) {
         spawnHeartPickup(r.x, r.y + 1.5, r.z, true);
       }
     } else {
-      spawnStarburst(r.x,r.y+1,r.z,3.5);
+      spawnImpact(r.x,r.y+1,r.z,3.5);
       camShake = Math.max(camShake, 0.35);
       spawnDebrisBurst(r.x, r.y, r.z, 8, [r.tint, 0xfef08a], 0.8, 10, [0.3, 0.6]);
-      spawnComicPopup(r.x, r.y + 1.5, r.z, T("WHAM!"), "");
+
     }
   }
 
@@ -1995,7 +1907,7 @@
     onTitanImpact(x, y, z, radius, color) {
       audio.playStackLand();
       spawnShockwave(x, y + 0.15, z, radius, color);
-      spawnStarburst(x, y + 0.9, z, Math.min(8.5, radius * 0.65), 0xfef08a);
+      spawnImpact(x, y + 0.9, z, Math.min(8.5, radius * 0.65));
       spawnDustPuffs(x, y + 0.3, z, IS_MOBILE ? 7 : 12, radius * 0.35, 2.8, 0xd6d3d1);
       spawnDebrisBurst(x, y + 0.4, z, IS_MOBILE ? 10 : 18, [color, 0xfef08a, 0x64748b], radius * 0.28, 15, [0.4, 0.95]);
       if (Math.hypot(player.x - x, player.z - z) < radius + 12) camShake = Math.max(camShake, 1.35);
@@ -2015,7 +1927,7 @@
     },
     onLaunchStart(enemy) {
       audio.playHit();
-      spawnStarburst(enemy.x,enemy.y+1,enemy.z,3.8);
+      spawnImpact(enemy.x,enemy.y+1,enemy.z,3.8);
       skill("bowled");
       skill("enemy-launch");
     },
@@ -2040,7 +1952,7 @@
       const cols = [res.color, res.trimColor, res.accentColor, 0xfef08a, 0x475569];
       spawnDebrisBurst(res.x, res.y, res.z, 18, cols, Math.max(res.w, res.d) * 0.45, 14, [0.45, 1.15]);
       spawnShockwave(res.x, res.y, res.z, Math.max(res.w, res.d) * 0.85, 0xef4444);
-      spawnStarburst(res.x, res.y + 0.6, res.z, 4.5, 0xf97316);
+      spawnImpact(res.x, res.y + 0.6, res.z, 4.5);
       spawnDustPuffs(res.x, res.y, res.z, 6, Math.max(res.w, res.d) * 0.35, 1.9, 0xf8fafc);
       // Enemy damage changes the city, never the player's building total.
     },
@@ -2048,7 +1960,7 @@
       audio.playCarSmash();
       spawnDebrisBurst(car.x, 1.0, car.z, 14, [car.color, 0xf97316, 0xfef08a, 0x1f2937], 1.1, 13, [0.35, 0.75]);
       spawnShockwave(car.x, 0.25, car.z, 4.5, 0xfb923c);
-      spawnStarburst(car.x, 1.3, car.z, 3.6, 0xf97316);
+      spawnImpact(car.x, 1.3, car.z, 3.6);
     },
     onEnemySmashTree(tree) {
       audio.playTreeSnap();
@@ -2671,7 +2583,7 @@
     fovKick = Math.max(fovKick, isStomp ? 7.5 : 4.5);
     const impactX = Math.max(res.x-res.w/2, Math.min(res.x+res.w/2,hitX));
     const impactZ = Math.max(res.z-res.d/2, Math.min(res.z+res.d/2,hitZ));
-    spawnStarburst(impactX, hitY, impactZ, isStomp || res.flattenedNow ? 6.8 : 4.8, isStomp ? 0xfb923c : 0xfef08a);
+    spawnImpact(impactX, hitY, impactZ, isStomp || res.flattenedNow ? 6.8 : 4.8);
     spawnDustPuffs(res.x, res.y, res.z, lightBurst ? 3 : isStomp ? 10 : 7, Math.max(res.w, res.d) * 0.4, 2.2, 0xf8fafc);
     if (isStomp) {
       spawnShockwave(res.x, res.y + 0.2, res.z, Math.max(res.w, res.d) * 0.72, 0xffffff);
@@ -2696,20 +2608,6 @@
     if (!lightBurst || res.flattenedNow) {
       spawnShockwave(res.x, res.y, res.z, Math.max(res.w, res.d) * (isStomp ? 1.15 : 0.9), isStomp ? 0xfb923c : 0xfef08a);
     }
-
-    const words = isStomp ? STOMP_WORDS : SMASH_WORDS;
-    const word = T(
-      res.flattenedNow
-        ? "FLATTENED!"
-        : words[Math.floor(Math.random() * words.length)]
-    );
-    spawnComicPopup(
-      res.x,
-      res.y + 2.0,
-      res.z,
-      word,
-      isStomp || res.flattenedNow ? "big" : ""
-    );
 
     if (res.flattenedNow) {
       addScore(500, false);
@@ -2750,14 +2648,14 @@
     camShake = Math.max(camShake, 0.58);
     spawnDebrisBurst(car.x, 1.0, car.z, 18, [car.color, 0xf97316, 0xfef08a, 0x1f2937, 0xef4444], 1.3, 15, [0.4, 0.85]);
     spawnShockwave(car.x, 0.25, car.z, 5.4, 0xfb923c);
-    spawnStarburst(car.x, 1.4, car.z, 4.4, 0xf97316);
+    spawnImpact(car.x, 1.4, car.z, 4.4);
     spawnDustPuffs(car.x, 0.8, car.z, 6, 1.0, 1.6, 0xfed7aa);
   }
 
   function smashTreeWithJuice(tree, melee = false, source = "") {
     if (!world.destroyTree(tree)) return;
     audio.playHit();
-    spawnStarburst(tree.x, 2, tree.z, 3.1);
+    spawnImpact(tree.x, 2, tree.z, 3.1);
     if (melee) attackHit("tree");
     else if (source) skill(source, true);
     audio.playTreeSnap();
@@ -2770,7 +2668,7 @@
   function smashPropWithJuice(prop, melee = false, source = "") {
     if (!world.destroyProp(prop)) return;
     audio.playHit();
-    spawnStarburst(prop.x, (prop.y || 0)+1, prop.z, 3.1);
+    spawnImpact(prop.x, (prop.y || 0)+1, prop.z, 3.1);
     if (melee) attackHit("prop");
     else if (source) skill(source, true);
     if (prop.kind === "fuel") {
@@ -2838,7 +2736,7 @@
   function launchDistrictToy(prop, dirX, dirZ, melee = true) {
     if (!world.destroyProp(prop)) return;
     audio.playHit();
-    spawnStarburst(prop.x, (prop.y || 0)+1, prop.z, 3.1);
+    spawnImpact(prop.x, (prop.y || 0)+1, prop.z, 3.1);
     if (melee) attackHit("prop");
     skill("bowled");
     skill("toy-launch");
@@ -3042,7 +2940,7 @@
     if (world.isInWater(x, z)) spawnWaterSplash(x, y, z, true);
     spawnShockwave(x, y + 0.32, z, reach * 0.72, 0xffffff);
     spawnDebrisBurst(x, y + 0.4, z, IS_MOBILE ? 12 : 26, SLAM_COLORS, 4.5, 20);
-    spawnStarburst(x, y + 1.2, z, 8, 0x67e8f9);
+    spawnImpact(x, y + 1.2, z, 8);
     spawnDustPuffs(x, y + 0.2, z, IS_MOBILE ? 8 : 14, 4.5, 3, 0xe0f2fe);
     spawnComicPopup(x, y + 6, z, T("TAIL SLAM!"), "big");
     audio.playStackLand();
@@ -3901,31 +3799,6 @@
       ringInstMesh.setMatrixAt(i, _instDummy.matrix);
     }
     if (ringDirty) ringInstMesh.instanceMatrix.needsUpdate = true;
-
-    let starDirty = false;
-    for (let i = 0; i < STAR_MAX; i++) {
-      const sb = starbursts[i];
-      if (!sb.active) continue;
-      starDirty = true;
-      sb.life -= dt;
-      if (sb.life <= 0) {
-        sb.active = false;
-        starInstMesh.setMatrixAt(i, _zeroMatrix);
-        continue;
-      }
-      const t = 1 - sb.life / sb.maxLife;
-      const pop = Math.sin(Math.min(1, t / .18) * Math.PI / 2);
-      const shrink = Math.max(0, (t - .69) / .31);
-      const size = sb.maxScale * (.52 + .33 * pop) * (1 - shrink * shrink);
-      sb.rotZ += dt * .48;
-      _instDummy.position.set(sb.x, sb.y, sb.z);
-      _instDummy.lookAt(camera.position);
-      _instDummy.rotateZ(sb.rotZ);
-      _instDummy.scale.setScalar(size);
-      _instDummy.updateMatrix();
-      starInstMesh.setMatrixAt(i, _instDummy.matrix);
-    }
-    if (starDirty) starInstMesh.instanceMatrix.needsUpdate = true;
 
     let dustDirty = false;
     for (let i = 0; i < DUST_MAX; i++) {

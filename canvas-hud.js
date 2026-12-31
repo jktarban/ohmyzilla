@@ -312,6 +312,202 @@ window.createCanvasHUD = function (renderer, mobile) {
     mesh.userData.height = parseFloat(style.fontSize);
   }
 
+  // One atlas and one instanced draw. Animate the ink, fill, lettering and
+  // flying pieces separately, even while the world is frozen on contact.
+  const sheet = document.createElement("canvas");
+  const cell = 256;
+  sheet.width = sheet.height = cell * 4;
+  const ink = sheet.getContext("2d");
+  const black = "#171226";
+  function tile(id) {
+    ink.setTransform(1, 0, 0, 1, (id % 4) * cell + 128, Math.floor(id / 4) * cell + 128);
+    ink.lineJoin = "round";
+    ink.strokeStyle = black;
+    ink.lineWidth = 6;
+    ink.beginPath();
+  }
+  function paint(color) {
+    ink.fillStyle = color;
+    ink.fill();
+    ink.stroke();
+  }
+  function dots(radius, color) {
+    ink.save();
+    ink.clip();
+    ink.fillStyle = color;
+    for (let x = -110; x <= 110; x += 9) {
+      for (let y = -110; y <= 110; y += 9) {
+        const r = Math.min(4, (Math.hypot(x,y) - radius) * .11);
+        if (r <= 0) continue;
+        ink.beginPath();
+        ink.arc(x,y,r,0,Math.PI*2);
+        ink.fill();
+      }
+    }
+    ink.restore();
+  }
+  function jagged(id, count, fill, shade) {
+    tile(id);
+    for (let j = 0; j < count * 2; j++) {
+      const a = Math.PI * j / count;
+      const r = j % 2 ? 57 + 6*Math.sin(j*7) : 103 + 16*Math.cos(j*5);
+      ink.lineTo(r*Math.cos(a), r*Math.sin(a));
+    }
+    ink.closePath();
+    paint(fill);
+    dots(40, shade);
+  }
+  function drawImpactArt() {
+    ink.resetTransform();
+    ink.clearRect(0,0,sheet.width,sheet.height);
+    jagged(0, 13, "#ff2822", "#90101a");
+    jagged(1, 10, "#ffdf18", "#ff8604");
+    jagged(2, 12, "#fffef0", "#efaa42");
+    tile(3);
+    for (let i = 0; i < 8; i++) {
+      const a = i*Math.PI/4;
+      const r = i%2 ? 34 : 110;
+      ink.lineTo(r*Math.cos(a), r*Math.sin(a));
+    }
+    ink.closePath();
+    paint("#fffdee");
+    tile(4);
+    for (let j = 0; j < 10; j++) {
+      const a = Math.PI*j/5;
+      const r = j%2 ? 46 : 107;
+      ink.lineTo(r*Math.cos(a),r*Math.sin(a));
+    }
+    ink.closePath();
+    ink.lineWidth = 13;
+    paint("#ffdf17");
+    tile(5);
+    ink.moveTo(-114,0);
+    ink.lineTo(105,-31);
+    ink.lineTo(84,23);
+    ink.closePath();
+    ink.lineWidth = 11;
+    paint("#ffda14");
+    tile(6);
+    ink.arc(0,0,87,0,Math.PI*2);
+    ink.lineWidth = 15;
+    paint("#ff3028");
+    dots(12, "#991228");
+    tile(7);
+    ink.arc(0,0,100,0,Math.PI*2);
+    ink.lineWidth = 9;
+    paint("#fff4d6");
+    const words = ["POW!", "BAM!", "WHAM!", "BOOM!"];
+    for (let i = 0; i < words.length; i++) {
+      tile(8+i);
+      const word = window.tr ? window.tr(words[i]) : words[i];
+      ink.font = '400 102px "Lilita One", Fredoka, sans-serif';
+      ink.textAlign = "center";
+      ink.textBaseline = "middle";
+      ink.transform(1,0,-.2,1,0,0);
+      ink.lineWidth = 19;
+      ink.strokeText(word,0,12,214);
+      ink.lineWidth = 14;
+      ink.strokeText(word,0,2,214);
+      ink.fillStyle = i%2 ? "#ff3325" : "#ffdc12";
+      ink.fillText(word,0,2,214);
+    }
+  }
+  const atlas = new THREE.CanvasTexture(sheet);
+  atlas.encoding = THREE.sRGBEncoding;
+  drawImpactArt();
+  document.fonts.ready.then(() => {
+    drawImpactArt();
+    atlas.needsUpdate = true;
+  });
+  const hits = Array.from({ length: mobile ? 2 : 3 }, () => ({ start: -Infinity, x: 0, y: 0, size: 0, angle: 0, word: 0 }));
+  const pieces = new THREE.PlaneGeometry(1,1);
+  const tiles = new THREE.InstancedBufferAttribute(new Float32Array(hits.length * 20), 1);
+  tiles.setUsage(THREE.DynamicDrawUsage);
+  pieces.setAttribute("tileId", tiles);
+  const print = new THREE.MeshBasicMaterial({
+    map: atlas, transparent: true, toneMapped: false, depthTest: false, depthWrite: false
+  });
+  print.onBeforeCompile = shader => {
+    shader.vertexShader = "attribute float tileId;\n" + shader.vertexShader.replace("#include <uv_vertex>",
+      "vUv = (uv + vec2(mod(tileId, 4.0), 3.0 - floor(tileId / 4.0))) * 0.25;");
+  };
+  const batch = new THREE.InstancedMesh(pieces, print, tiles.count);
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  batch.frustumCulled = false;
+  batch.renderOrder = 8;
+  batch.visible = false;
+  scene.add(batch);
+  const part = new THREE.Object3D();
+  let serial = 0;
+  function impact(x, y, scale, now) {
+    const prev = hits[(serial + hits.length - 1) % hits.length];
+    // Let a finishing blow replace a small hit during a chain reaction.
+    if (now - prev.start < 105 && scale <= prev.size) return;
+    const hit = now - prev.start < 105 ? prev : hits[serial++ % hits.length];
+    hit.start = now;
+    hit.x = x;
+    hit.y = y;
+    hit.size = scale;
+    hit.angle = -.21 + Math.random() * .27;
+    hit.word = scale >= 6 ? 11 : 8 + serial % 3;
+    batch.visible = true;
+  }
+  function clearImpacts() {
+    for (const hit of hits) hit.start = -Infinity;
+    batch.visible = false;
+  }
+  let written = 0;
+  function stamp(id, x, y, w, h, angle) {
+    if (w <= .5 || h <= .5) return;
+    part.position.set(x,-y,-1);
+    part.rotation.z = angle;
+    part.scale.set(w,h,1);
+    part.updateMatrix();
+    tiles.setX(written,id);
+    batch.setMatrixAt(written++,part.matrix);
+  }
+  function animateImpacts(now) {
+    if (!batch.visible) return;
+    written = 0;
+    for (const hit of hits) {
+      const t = Math.max(0, (now - hit.start) / 520);
+      if (t >= 1) continue;
+      const size = Math.min(innerWidth * .56, innerHeight * .36, 330) * Math.min(1.16, hit.size / 5.5);
+      const x = hit.x;
+      const y = hit.y - size * (.08 + t*t*.23);
+      const tilt = hit.angle;
+      const travel = 1 - (1-t)**3;
+      // Wedges shoot out first. Stars and ink drops follow on separate arcs.
+      for (let j = 0; j < 12; j++) {
+        const a = j*Math.PI/6 + tilt*3;
+        const speed = j%3 === 0;
+        const u = speed ? Math.min(1,t*2.4) : t;
+        const d = size * (.15 + (.49 + .11*Math.sin(j*3.7)) * (speed ? u : travel));
+        const w = size * (speed ? .31 : j%2 ? .16 : .095) * (1-u*u);
+        stamp(speed ? 5 : j%2 ? 4 : 6, x+Math.cos(a)*d, y+Math.sin(a)*d*.78 + size*u*u*.21,
+          w, speed ? w*.45 : w, speed ? -a : tilt + t*(j%2 ? 5 : -6));
+      }
+      const open = Math.min(1,t*8);
+      const snap = .3 + .7*(1-(1-open)**3) + .2*Math.sin(open*Math.PI);
+      const close = Math.max(0,(t-.52)/.31);
+      const w = size * snap * (1-close*close);
+      const h = w * (.55 + .24*open);
+      stamp(0,x,y,w,h,tilt+t*.25);
+      stamp(1,x,y,w*.86,h*.85,tilt+.27-t*.48);
+      stamp(2,x,y,w*.69,h*.7,tilt-.23+t*.37);
+      const flash = size * Math.max(0,1-t*5);
+      stamp(3,x,y,flash*1.28,flash,-tilt);
+      const punch = Math.min(1,Math.max(0,(t-.055)*6));
+      const bounce = punch + Math.sin(punch*Math.PI)*.38;
+      const letters = size * .53 * bounce * (1-Math.max(0,(t-.61)/.27)**2);
+      stamp(hit.word,x,y,letters,letters*(1.04-.36*Math.sin(punch*Math.PI)),tilt+.37*(1-punch));
+    }
+    batch.count = written;
+    batch.visible = written > 0;
+    tiles.needsUpdate = true;
+    batch.instanceMatrix.needsUpdate = true;
+  }
+
   // Stretch a small radial mask to the viewport for hurt/heal feedback.
   function vignette(color, opacity) {
     const mesh = sprite(11);
@@ -601,6 +797,7 @@ window.createCanvasHUD = function (renderer, mobile) {
         city.scale.copy(shade.scale);
       }
     }
+    animateImpacts(now);
     animateEffects(now);
     animateCoach(now);
     card.animate(now);
@@ -631,5 +828,5 @@ window.createCanvasHUD = function (renderer, mobile) {
     renderer.autoClear = true;
   }
 
-  return { render, coach, guide, hideGuide, moveStick, resetStick, setMeter, popup, flash };
+  return { render, impact, clearImpacts, coach, guide, hideGuide, moveStick, resetStick, setMeter, popup, flash };
 };

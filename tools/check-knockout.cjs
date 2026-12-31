@@ -16,7 +16,7 @@ for (const fps of [20,30,60,120]) for (const reduced of [true,false]) {
   const player = {x:0,y:9,z:0,facing:.74};
   let impacts=0, cards=0, waves=0;
   const ctx = {player,zilla,matchMedia:()=>({matches:reduced}),IS_MOBILE:false,camShake:0,
-    spawnShockwave(){ waves++; },spawnDustPuffs(){},spawnStarburst(){},audio:{playStackLand(){ impacts++; }},
+    spawnShockwave(){ waves++; },spawnDustPuffs(){},spawnImpact(){},audio:{playStackLand(){ impacts++; }},
     spawnComicPopup(){},T:s=>s,showGameOverScreen(){ cards++; }};
   vm.runInNewContext(source+'\nplayer.koTimer=knockoutDuration;koStartY=9;koFloor=.2;',ctx);
   let ticks=0;
