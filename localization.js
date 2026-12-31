@@ -117,6 +117,7 @@ ZILLA ROLL!|ROULADE DE ZILLA !|ROTOLATA DI ZILLA!|ZILLA-ROLLE!|¡RODILLO ZILLA!|
 BOSS K.O.!|BOSS K.O. !|BOSS K.O.!|BOSS K.O.!|¡JEFE K.O.!|BOSS K.O.!|CHEFE K.O.!|БОСС ПОВЕРЖЕН!|首领击破！|ボス撃破！|보스 격파!
 MISSION CLEAR!|MISSION RÉUSSIE !|MISSIONE COMPLETATA!|MISSION ERFÜLLT!|¡MISIÓN CUMPLIDA!|GÖREV TAMAM!|MISSÃO CONCLUÍDA!|МИССИЯ ВЫПОЛНЕНА!|任务完成！|ミッション達成！|미션 완료!
 Explode {0} Cars|Explose {0} voitures|Fai esplodere {0} auto|Sprenge {0} Autos|Explota {0} autos|{0} araba patlat|Exploda {0} carros|Взорви {0} машин|炸毁 {0} 辆汽车|車を{0}台爆破|자동차 {0}대 폭파
+Smash anything|Casse tout|Spacca tutto|Mach alles platt|Destruye todo|Her şeyi yık|Destrua tudo|Круши всё|尽情破坏|なんでも壊せ|뭐든 부숴라
 Flatten {0} Buildings|Rase {0} immeubles|Radi al suolo {0} edifici|Zerstöre {0} Gebäude|Demuele {0} edificios|{0} bina yık|Arrase {0} prédios|Снеси {0} зданий|夷平 {0} 栋建筑|建物を{0}棟破壊|건물 {0}채 완파
 K.O. {0} Enemies|Élimine {0} ennemis|Metti K.O. {0} nemici|Besiege {0} Gegner|Derrota a {0} enemigos|{0} düşman yen|Derrote {0} inimigos|Победи {0} врагов|击倒 {0} 个敌人|敵を{0}体撃破|적 {0}명 격파
 Detonate {0} Fuel Tanks|Fais sauter {0} citernes|Fai esplodere {0} cisterne|Sprenge {0} Tanks|Detona {0} tanques|{0} yakıt tankı patlat|Detone {0} tanques|Взорви {0} цистерн|引爆 {0} 个油罐|燃料タンクを{0}個爆破|연료 탱크 {0}개 폭파

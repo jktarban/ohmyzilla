@@ -5,6 +5,14 @@
   const T = typeof window.tr === "function" ? window.tr : (k, ...v) => k.replace(/\{(\d+)\}/g, (_, i) => v[i] ?? "");
 
   const canvas = document.getElementById("scene-canvas");
+  // Choose one treatment per playtest. "combined" is for integration checks.
+  const trial = "steering";
+  const enabled = name => trial === name || trial === "combined";
+  const freeSteering = enabled("steering");
+  const openGoals = enabled("smash");
+  const skyline = enabled("targets");
+  const growth = enabled("growth");
+  let growthTier = 0, growthTime = 0, measuredFPS = 0, cameraTight = false;
   const scoreEl = document.getElementById("score-value");
   const buildingsEl = document.getElementById("buildings-value");
   const comboPill = document.getElementById("combo-pill");
@@ -803,7 +811,7 @@
     player.climbBuilding = player.standingBuilding = null;
     player.whipTimer = player.punchTimer = 0;
     zilla.tailArc.visible = false;
-    if (currentMission.type === "buildings" || currentMission.type === "landmarks") {
+    if (currentMission.type === "buildings" || currentMission.type === "smash" || currentMission.type === "landmarks") {
       world.wallApproach(wall, destination);
     }
     player.x = destination.x;
@@ -840,13 +848,18 @@
   const stageNames = ["first-building", "two-buildings", "two-enemies", "cars", "three-buildings-mid",
     "six-enemies", "fuel", "bowled", "roll", "landmarks"];
 
+  function stageName() {
+    if (currentMission?.type === "smash") return missionIdx > 10 ? "smash-repeat" : "smash-" + missionIdx;
+    return stageNames[missionIdx - 1] || "repeat";
+  }
+
   function stageEvent(action) {
     if (!missionIdx) return;
     if (missionIdx > stageNames.length) {
       if (window.poki) window.poki.milestone("repeat-stage", currentMission.type, action);
       return;
     }
-    if (window.poki) window.poki.milestone("stage", stageNames[missionIdx - 1], action);
+    if (window.poki) window.poki.milestone("stage", stageName(), action);
   }
 
   function wavePreview() {
@@ -883,7 +896,9 @@
       if (b.flattened || !b.layers.length || (landmark && (!b.theme || b.theme === "tower"))) continue;
       const distance = Math.hypot(Math.max(0, Math.abs(b.x - player.x) - b.w / 2),
         Math.max(0, Math.abs(b.z - player.z) - b.d / 2));
-      const cost = distance + (finish ? Math.min(14, b.layers.length * 2) : 0);
+      const preferTower = skyline && runHit && finish && !landmark;
+      const cost = preferTower ? distance - (b.layers.length >= 6 && distance <= 24 ? 9 : 0)
+        : distance + (finish ? Math.min(14, b.layers.length * 2) : 0);
       if (cost < best) { best = cost; target = b; }
     }
     return target;
@@ -1031,6 +1046,19 @@
     return target;
   }
 
+  let intentGrace = 0;
+  const growthTimes = [30, 60, 120, 180, 300];
+  function evolve() {
+    growthTier++;
+    powers[growthTier % 2]++;
+    updatePowerLabels();
+    wavePreview();
+    spawnShockwave(player.x, player.y + .25, player.z, 7, 0xfef08a);
+    spawnComicPopup(player.x, player.y + 6, player.z, "★ " + growthTier + " ↑", "big");
+    audio.playMissionClear();
+    if (window.poki) window.poki.milestone("growth", "tier", String(growthTier));
+  }
+
   function updateGuidance(dt) {
     if (document.hidden || (!document.hasFocus() && firstInteracted) || promoRecording) {
       hideCityButton();
@@ -1039,12 +1067,23 @@
       return;
     }
     if (window.poki) {
-      window.poki.observe(player.hp, stageNames[missionIdx - 1] || "repeat", recentInput || heldTime > 0);
+      window.poki.observe(player.hp, stageName(), recentInput || heldTime > 0);
       window.poki.checkFollowup();
     }
+    if (recentInput || heldTime > 0) intentGrace = 3;
+    else intentGrace = Math.max(0, intentGrace - dt);
+    const activeIntent = intentGrace > 0;
     recentInput = false;
     updateReel(dt);
     teach(dt);
+    if (growth && firstInteracted && activeIntent && growthTier < growthTimes.length) {
+      const remaining = growthTimes[growthTier] - growthTime;
+      growthTime += Math.min(dt, .25);
+      if (remaining > 5 && growthTimes[growthTier] - growthTime <= 5) {
+        spawnComicPopup(player.x, player.y + 6, player.z, "→ ★ " + (growthTier + 1), "big");
+      }
+      if (growthTime >= growthTimes[growthTier]) evolve();
+    }
     if (firstInteracted && !missionTransitioning) {
       currentMission.travel += Math.hypot(player.x-currentMission.lastX, player.z-currentMission.lastZ);
       currentMission.lastX = player.x;
@@ -1081,7 +1120,7 @@
       } else currentMission.chargeDelay = 1;
     }
     const kind = missionTransitioning ? "" : type === "roll" ? "roll" : runPressed && !runHit ? "approach" :
-      type === "buildings" && currentMission.idle >= (missionIdx === 1 ? 1 : .25) ? "buildings" :
+      (type === "buildings" || type === "smash") && currentMission.idle >= (missionIdx === 1 ? 1 : .25) ? "buildings" :
       type === "cars" || type === "fuel" || type === "bowled" ? type :
       type === "landmarks" || currentMission.idle >= 10 ? type : "";
     if (kind !== guideKind) {
@@ -1147,7 +1186,7 @@
         if (currentMission.missingSeconds >= 3 && !currentMission.waited) {
           currentMission.waited = true;
           stageEvent("missing-3s");
-          if (window.poki) window.poki.routeGap(stageNames[missionIdx-1] || "repeat");
+          if (window.poki) window.poki.routeGap(stageName());
         }
         if (currentMission.missingSeconds >= 10 && !currentMission.longWait) {
           currentMission.longWait = true;
@@ -1172,7 +1211,10 @@
     }
     // Pin the cue to the actual goal when the camera can see it.
     const pin = guideTarget !== road && guideTarget !== destination && (!guideTarget.layers || guideTarget.group.parent?.visible);
-    if (pin) projVec.set(guideTarget.x, (guideTarget.y || 0) + 2, guideTarget.z).project(camera);
+    if (pin) {
+      const height = skyline && guideTarget.layers ? Math.min(8, world.getBuildingTopY(guideTarget)) : (guideTarget.y || 0) + 2;
+      projVec.set(guideTarget.x, height, guideTarget.z).project(camera);
+    }
     const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
     hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", false, pin ? projVec : null);
   }
@@ -1279,7 +1321,9 @@
     missionTransitioning = false;
     const index = Math.max(0, missionIdx - opening.length);
     const round = Math.floor(index / MISSION_POOL.length);
-    const template = opening[missionIdx] || MISSION_POOL[index % MISSION_POOL.length];
+    const template = openGoals && missionIdx >= 2
+      ? {type:"smash", icon:"💥", key:"Smash anything", baseTarget:Math.min(60, 20 + (missionIdx-2)*5)}
+      : opening[missionIdx] || MISSION_POOL[index % MISSION_POOL.length];
     missionIdx++;
     currentMission = {
       idle: 0, chargeDelay: 1.5, travel: 0, away: 0, missingSeconds: 0,
@@ -1293,7 +1337,7 @@
     };
     stageEvent("started");
     if (missionIdx === 2) stageEvent("goal-two");
-    if (missionIdx === 4 || missionIdx === 5 || missionIdx === 10) stageEvent("goal-three");
+    if (!openGoals && (missionIdx === 4 || missionIdx === 5 || missionIdx === 10)) stageEvent("goal-three");
     if (template.type === "roll") stageEvent("goal-two");
     nextScan = 0;
     guideTarget = null;
@@ -1315,6 +1359,7 @@
   }
 
   function progressMission(type, amount = 1) {
+    if (openGoals && missionTransitioning && missionIdx >= 2 && type === "smash") startNextMission();
     // A separate flatten during the first clear banner belongs to the next building goal.
     if (missionTransitioning && missionIdx === 1 && type === "buildings" && amount > 0) {
       startNextMission();
@@ -1352,7 +1397,7 @@
       missionTransitioning = true;
       stageEvent("completed");
       if (type === "roll") stageEvent(currentMission.rollAttempts === 1 ? "roll-first-clear" : "roll-later-clear");
-      if (window.poki) window.poki.cleared(stageNames[missionIdx-1] || "repeat");
+      if (window.poki) window.poki.cleared(stageName());
       audio.playMissionClear();
       addScore(1500, false);
       if (window.poki) window.poki.milestone("progress", "mission", "cleared");
@@ -1360,7 +1405,7 @@
       addSuperCharge(missionIdx === 2 ? 100 : 35);
       if (missionIdx % 3 === 0) earnPower();
       // A district ends with landmarks. Reward survival even between reel milestones.
-      if (type === "landmarks") {
+      if (type === "landmarks" || (type === "smash" && missionIdx >= 10 && (missionIdx-10)%7 === 0)) {
         if (missionIdx % 3 !== 0) earnPower();
         healPlayer(20);
         if (window.poki) window.poki.milestone("district", missionIdx === 10 ? "first" : "repeat", "cleared");
@@ -1368,7 +1413,7 @@
       missionIconEl.textContent = "✅";
       const next = opening[missionIdx] || MISSION_POOL[(missionIdx-opening.length)%MISSION_POOL.length];
       missionTextEl.textContent = T("MISSION CLEAR!");
-      missionProgEl.textContent = "→ " + next.icon;
+      missionProgEl.textContent = "→ " + (openGoals && missionIdx >= 2 ? "💥" : next.icon);
       missionPill.style.background = "#bbf7d0";
       transitionSeconds = missionIdx < opening.length ? .6 : .95;
     }
@@ -1409,6 +1454,7 @@
       if (prop.destroyed || prop.kind !== "fuel") continue;
       if (Math.hypot(prop.x - fx, prop.z - fz) < 12.0) {
         world.destroyProp(prop);
+        creditSmash(2);
         progressMission("fuel", 1);
         detonateFuelChain(prop.x, prop.y, prop.z, depth + 1);
       }
@@ -1462,6 +1508,10 @@
     const dist = Math.hypot(dx,dz);
     player.recoilX = dist > .05 ? dx/dist : -Math.sin(player.facing);
     player.recoilZ = dist > .05 ? dz/dist : -Math.cos(player.facing);
+    if (freeSteering) {
+      player.flinch = recoilDuration;
+      return;
+    }
     player.recoil = recoilDuration;
     player.climbing = player.grounded = player.stompQueued = false;
     player.standingBuilding = player.climbBuilding = null;
@@ -1521,7 +1571,10 @@
       if (window.poki) window.poki.milestone("recovery", "heart", "offered");
     }
     player.invulnTimer = 1.55;
-    if (player.hp > 0) beginRecoil(hx, hz);
+    if (player.hp > 0) {
+      beginRecoil(hx, hz);
+      if (window.poki) window.poki.milestone("combat", "reaction", freeSteering ? "flinch" : "knockback");
+    }
     player.squashY = 0.75;
     player.squashXZ = 1.25;
     camShake = Math.max(camShake, 0.9);
@@ -1643,7 +1696,8 @@
   const autoRetry = document.getElementById("auto-retry");
   const retryCount = document.getElementById("retry-count");
   const retryDelay = 3;
-  let autoEnabled = true, waitingForControl = false;
+  let autoEnabled = trial !== "manual", waitingForControl = false;
+  autoRetry.setAttribute("aria-pressed", String(autoEnabled));
 
   function updateCountdown(dt) {
     retrySeconds += dt;
@@ -1746,7 +1800,9 @@
     player.squashY = player.squashXZ = 1;
     zilla.leftLeg.rotation.x = zilla.rightLeg.rotation.x = 0;
     player.hp = player.maxHp;
-    player.recoil = 0;
+    player.recoil = player.flinch = 0;
+    growthTier = growthTime = intentGrace = 0;
+    zilla.root.scale.setScalar(1);
     player.invulnTimer = 1.4;
     player.punchTimer = 0;
     player.punchCooldown = 0;
@@ -1885,8 +1941,9 @@
       camShake = Math.max(camShake, r.isBoss ? 1.4 : 0.75);
       addScore(r.isBoss ? 2500 : 250, true);
       addSuperCharge(r.isBoss ? 50 : 15);
+      creditSmash(r.isBoss ? 8 : 3);
       progressMission("enemies", 1);
-      healPlayer(enemies.wave >= 5 ? 4 : 8);
+      healPlayer(enemies.wave >= 5 ? (enabled("pressure") ? 2 : 4) : 8);
       spawnDebrisBurst(r.x, r.y, r.z, r.isBoss ? 36 : 20, [r.tint, 0xf97316, 0xfef08a, 0x1f2937], r.isBoss ? 2.8 : 1.4, 18, [0.45, 1.1]);
       spawnShockwave(r.x, r.y, r.z, r.isBoss ? 12 : 5.5, 0xfb923c);
       spawnImpact(r.x, r.y + 0.5, r.z, r.isBoss ? 8.0 : 5.2);
@@ -1974,7 +2031,14 @@
 
   waveLabelEl.textContent = T("WAVE {0}", 1) + " / 10";
 
+  function creditSmash(points) {
+    if (player.dead) return;
+    if (window.poki) window.poki.lastSmash = window.poki.activeMs();
+    if (openGoals && missionIdx >= 2) progressMission("smash", points);
+  }
+
   function reportDestructionThreat(amount) {
+    creditSmash(amount >= 50 ? 5 : amount >= 15 ? 3 : amount >= 10 ? 2 : 1);
     const info = enemies.addThreat(amount, player.x, player.z);
     const pct = Math.min(1, info.threat / Math.max(1, info.threshold));
     hud.setMeter(threatFillEl, pct);
@@ -2039,7 +2103,7 @@
     stompQueued: false,
     hp: 100,
     maxHp: 100,
-    recoil: 0, recoilX: 0, recoilZ: 0,
+    flinch: 0, recoil: 0, recoilX: 0, recoilZ: 0,
     invulnTimer: 0,
     koTimer: 0,
     dead: false,
@@ -3015,6 +3079,8 @@
     const wishX = rightX * ix - forwardX * iz;
     const wishZ = rightZ * ix - forwardZ * iz;
 
+    player.flinch = Math.max(0, player.flinch - dt);
+    if (growth) zilla.root.scale.setScalar(THREE.MathUtils.lerp(zilla.root.scale.x, 1 + growthTier * .024, Math.min(1,dt*5)));
     const recoiling = player.recoil > 0;
     if (!recoiling && activeSuper === "roll") {
       const aim = route.first && !route.first.flattened ? route.first : route.second;
@@ -3673,8 +3739,8 @@
 
     zilla.tailArc.visible = false;
     zilla.tail1.scale.z = 1;
-    if (player.recoil > 0) {
-      const t = 1 - player.recoil/recoilDuration;
+    if (player.recoil > 0 || (player.flinch > 0 && !activeSuper && player.punchTimer <= 0 && player.whipTimer <= 0)) {
+      const t = 1 - (player.recoil || player.flinch)/recoilDuration;
       const bend = Math.sin(Math.PI*Math.sqrt(t)) * (gentleKO.matches ? .45 : 1);
       const back = -player.recoilX*Math.sin(player.facing) - player.recoilZ*Math.cos(player.facing);
       const side = player.recoilX*Math.cos(player.facing) - player.recoilZ*Math.sin(player.facing);
@@ -4007,12 +4073,13 @@
     // Pull camera smoothly in front of any blocking building (snappy pull-in, gentle ease-out)
     const safeFraction = minHitT < 1.0 ? Math.max(0.32, minHitT - 0.08) : 1.0;
     const targetDist = desiredDist * safeFraction;
+    cameraTight = minHitT < .7;
     const pullRate = targetDist < currentCamDist ? 18.0 : 5.5;
     currentCamDist += (targetDist - currentCamDist) * Math.min(1, pullRate * dt);
 
     const frac = currentCamDist / desiredDist;
     // Slight vertical lift when pulled close so Godzilla + roof stay clearly framed
-    const liftBoost = (1 - frac) * 3.5;
+    const liftBoost = (1 - frac) * (skyline ? 6 : 3.5);
     const targetX = pivotX + fullOffX * frac;
     const targetY = Math.max(player.y + 3.5, pivotY + fullOffY * frac + liftBoost);
     const targetZ = pivotZ + fullOffZ * frac;
@@ -4073,6 +4140,7 @@
         b.x + halfW, topY + 0.35, b.z + halfD
       );
       const blocking = hit !== null && hit < 0.99;
+      if (blocking) cameraTight = true;
       setBuildingOccluded(b, blocking);
     }
 
@@ -4121,8 +4189,29 @@
     renderer.setSize(w, h, false);
   });
 
-  // Notify platform SDK that the canvas is loaded immediately (zero menu at start!)
+  // Collect only coarse buckets on checkpoints and the first interruption.
+  function readScene() {
+    let nearby = 0, tall = Infinity;
+    for (const b of world.activeBuildings) {
+      if (b.flattened || !b.layers.length) continue;
+      const d = Math.hypot(Math.max(0, Math.abs(b.x-player.x)-b.w/2), Math.max(0, Math.abs(b.z-player.z)-b.d/2));
+      if (d <= 20) nearby++;
+      if (b.layers.length >= 6 && d < tall) tall = d;
+    }
+    return {
+      area: world.areaAt(player.x, player.z),
+      targets: nearby === 0 ? "empty" : nearby < 3 ? "few" : "many",
+      tower: tall <= 12 ? "close" : tall <= 32 ? "near" : "far",
+      camera: cameraTight ? "compressed-or-cutaway" : "clear",
+      fps: !measuredFPS ? "unknown" : measuredFPS < 30 ? "low" : measuredFPS < 55 ? "mid" : "high",
+      goal: stageName(),
+      progress: missionTransitioning ? "clear" : currentMission.idle >= 10 ? "stalled" : "moving",
+      position: player.dead ? "ko" : waitingForControl ? "waiting" : player.climbing ? "wall" : player.standingBuilding ? "roof" : "street"
+    };
+  }
   if (window.poki) {
+    window.poki.readScene = readScene;
+    window.poki.milestone("experiment", "trial", trial);
     window.poki.loaded(canvas);
   }
 
@@ -4606,6 +4695,7 @@
       const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
       // Keep the GPU inside the frame budget during sustained drops.
       const minDpr = Math.min(maxDpr, IS_MOBILE ? 0.8 : 0.75);
+      measuredFPS = fps;
       if (fps < 56) {
         lowFpsStreak++;
         highFpsStreak = 0;
@@ -4803,6 +4893,9 @@
     const _tRen0 = performance.now();
     if (promoRecording) renderer.render(scene, camera);
     else hud.render(scene, camera, now);
+    if (window.poki) {
+      if (!frameCount) window.poki.milestone("entry", "first-frame", window.poki.registered ? "registered" : "before-registration");
+    }
     const _tRen1 = performance.now();
     perfUpdMs = perfUpdMs * 0.9 + (_tRen0 - _tUpd0) * 0.1;
     perfRenMs = perfRenMs * 0.9 + (_tRen1 - _tRen0) * 0.1;

@@ -423,6 +423,11 @@
       return out.first;
     }
 
+    areaAt(x, z) {
+      const cx = Math.round(x/CHUNK_SIZE), cz = Math.round(z/CHUNK_SIZE);
+      return !cx && !cz ? "start" : getChunkBiome(cx, cz);
+    }
+
     isCity(x, z) {
       return getChunkBiome(Math.round(x/CHUNK_SIZE), Math.round(z/CHUNK_SIZE)) === "city";
     }

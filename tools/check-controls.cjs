@@ -25,6 +25,7 @@ async function check(device, attack) {
     clearTimeout() { timer = undefined; },
   });
   const api = host.poki;
+  api.readScene = () => ({area:now < 40000 ? "start" : "airport"});
   api.loaded({});
   api.firstInput();
   await new Promise(resolve => setImmediate(resolve));
@@ -121,6 +122,9 @@ async function check(device, attack) {
   assert.ok(events.includes("controls/first-attack/" + attack));
   assert.ok(events.includes("controls/first-move/" + device));
   assert.equal(events.filter(e => e.startsWith("combat/first-hit/")).length, 1);
+  assert.ok(events.includes("scene-area/first-stop/start"));
+  assert.ok(events.includes("scene-area/30-seconds-to-6-minutes/airport"));
+  assert.ok(events.includes("entry/registration/after-input"));
   assert.ok(events.includes("early-power/30-seconds-to-6-minutes/awarded"));
   assert.ok(events.includes("early-hp/30-seconds-to-6-minutes/critical"));
   assert.ok(events.includes("early-goal/1-minute-to-2-minutes/cars"));
@@ -136,13 +140,23 @@ async function check(device, attack) {
   // A new gameplay must separate K.O. from voluntary pause and page hiding.
   const stop = attack === "mouse" ? "death" : attack === "touch" ? "hidden" : "paused";
   events.length = 0;
+  const calls = [];
+  const canvas = {};
+  host.getElementById = id => id === "scene-canvas" ? canvas : null;
+  host.PokiSDK.playtestSetCanvas = value => { assert.equal(value,canvas); calls.push("canvas"); };
+  host.PokiSDK.gameLoadingFinished = () => calls.push("loaded");
+  host.PokiSDK.gameplayStart = () => calls.push("start");
   vm.runInNewContext(source, {
     window: host, document: host, performance: { now: () => now },
     setTimeout(fn) { timer = fn; }, clearTimeout() { timer = undefined; },
   });
-  host.poki.loaded({});
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls,["canvas"]);
+  host.poki.loaded(canvas);
+  host.poki.loaded(canvas);
   host.poki.firstInput();
+  assert.deepEqual(calls,["canvas","loaded","start"]);
+  assert.ok(events.includes("entry/registration/before-input"));
   if (stop === "hidden") {
     host.hidden = true;
     listeners.visibilitychange();

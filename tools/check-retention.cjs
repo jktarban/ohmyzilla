@@ -32,6 +32,7 @@ aim.assistPunch();
 assert.equal(player.facing,0);
 const rewards = [];
 const sim = {
+  openGoals:false,
   window:{}, player, world, route:{}, nextScan:0, guideTarget:null,
   missionPill:{style:{}},missionIconEl:{},missionTextEl:{},missionProgEl:{},
   stageEvent(){},respond(){},hideCityButton(){},pulsePill(){},updateMissionHUD(){},
@@ -62,3 +63,21 @@ for(const quota of [1,2,2,3,3,6,4,2,2,3,7,4]){
 }
 assert.deepEqual(rewards,["power","power","power","power",20,"power"]);
 console.log("Jab recovery, mission quotas and one-time clear rewards verified.");
+
+rewards.length = 0;
+sim.openGoals = true;
+sim.reset();
+sim.next();
+sim.progressMission("buildings");
+sim.progressMission("buildings");
+sim.progressMission("smash",5);
+assert.deepEqual([...sim.inspect()],[2,1,false]);
+sim.progressMission("buildings");
+sim.progressMission("smash",5);
+sim.progressMission("landmarks");
+assert.deepEqual([...sim.inspect()],[3,5,false]);
+sim.progressMission("smash",15);
+sim.progressMission("smash",3);
+assert.deepEqual([...sim.inspect()],[4,3,false]);
+assert.deepEqual(rewards,["power"]);
+console.log("Open goals preserve opening quotas and rapid destruction credit.");

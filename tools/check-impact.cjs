@@ -21,7 +21,7 @@ for (const fps of [15,30,60,120]) {
     },
     destroyProp(p){p.destroyed=true;return true;}
   };
-  const ctx = {window:{},player,world,activeSuper:null,promoRecording:false,rescueUsed:false,camShake:0,
+  const ctx = {freeSteering:false,window:{},player,world,activeSuper:null,promoRecording:false,rescueUsed:false,camShake:0,
     spawnImpact(){},spawnDebrisBurst(){},updateHpHUD(){},hud:{flash(){}},
     audio:{playHit(){},playZillaHurt(){hits++;}},
     enemies:{wave:1,callbacks:{
@@ -45,6 +45,12 @@ for (const fps of [15,30,60,120]) {
   player.y=24;
   ctx.advanceRecoil(.36);
   assert.equal(offPath.layers.length,1);
+  ctx.freeSteering = true;
+  Object.assign(player,{invulnTimer:0,climbing:true,vy:3,punchTimer:.2});
+  const x = player.x;
+  ctx.hurtPlayer(10,-1,1,0);
+  assert.deepEqual([player.hp,player.invulnTimer,player.flinch,player.recoil],[70,1.55,.36,0]);
+  assert.deepEqual([player.x,player.vy,player.climbing,player.punchTimer],[x,3,true,.2]);
 }
 const window = {};
 let now=0;

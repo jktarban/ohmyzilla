@@ -35,6 +35,7 @@ const count = {};
 const auto = { addEventListener(k,fn){ listeners[k] = fn; },setAttribute(){} };
 let attempts = 0;
 const retry = {
+  trial:"steering",
   window:{}, document:{ getElementById(id){ return id==="auto-retry" ? auto : count; }},
   retrySeconds:0, gameoverOverlay:{ hidden:false },
   retryGame(force,automatic){ assert.ok(!force && automatic); attempts++; }
@@ -55,3 +56,9 @@ assert.equal(attempts,0);
 retry.updateCountdown(.011);
 assert.equal(attempts,1);
 console.log("Three-second countdown, opt-out and re-enable verified.");
+
+const manual = {...retry,trial:"manual",retrySeconds:0};
+vm.runInNewContext(game.slice(game.indexOf("  const autoRetry ="),game.indexOf("  function showGameOverScreen()")),manual);
+manual.updateCountdown(10);
+assert.equal(attempts,1);
+assert.equal(count.textContent,"");

@@ -13,6 +13,10 @@ const output = path.join(root, "builds");
 const host = "127.0.0.1";
 const normal = process.argv.includes("--normal");
 const target = normal ? "Normal" : "Poki";
+const trial = process.argv.find(arg => arg.startsWith("--trial="))?.slice(8);
+if (trial !== undefined && !["control","steering","smash","targets","growth","manual","pressure","combined"].includes(trial)) {
+  throw new Error("Unknown recovery trial");
+}
 const sdk = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";
 const scripts = ["localization.js", "audio.js", "voxel-toon.js", "world.js", "titans.js", "enemies.js", "run-card.js", "canvas-hud.js", "game.js"];
 if (!normal) scripts.unshift("poki-platform.js");
@@ -74,6 +78,12 @@ async function checkProject() {
         ],
       ])
     : new Map();
+  if (trial) {
+    const source = standaloneScripts.get("game.js") || fs.readFileSync(path.join(root, "game.js"), "utf8");
+    const assignment = /^  const trial = "[a-z]+";$/m;
+    if (!assignment.test(source)) throw new Error("Missing trial selector");
+    standaloneScripts.set("game.js", source.replace(assignment, `  const trial = "${trial}";`));
+  }
   const code = [html];
   for (const name of scripts) {
     if (standaloneScripts.has(name)) {
@@ -120,7 +130,7 @@ async function build() {
     fs.writeFileSync(path.join(game, "index.html"), html);
     state.phase = `Creating ${target} ZIP`;
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `OhMyZilla-${target}-${stamp}.zip`;
+    const filename = `OhMyZilla-${target}-${trial ? trial + "-" : ""}${stamp}.zip`;
     const tempZip = path.join(temp, filename);
     await run("/usr/bin/zip", ["-q", "-r", tempZip, "."], { cwd: game });
     state.phase = "Verifying ZIP";

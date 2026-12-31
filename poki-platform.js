@@ -14,6 +14,7 @@ class PokiPlatform {
     this.attackState = "no-press";
     this.moveState = "no-input";
     this.firstStop = true;
+    this.sceneHistory = [];
     this.lastIntent = 0;
     this.earlyStates = [];
     this.afterClear = new Map();
@@ -44,6 +45,8 @@ class PokiPlatform {
       this.reportGameplay();
     });
 
+    // The deferred adapter can register the capture surface before game setup.
+    this.canvas = page.getElementById?.("scene-canvas");
     Promise.resolve()
       .then(() => sdk.init())
       .then(() => {
@@ -57,14 +60,20 @@ class PokiPlatform {
   }
 
   loaded(canvas) {
+    this.gameReady = true;
     this.canvas = canvas;
     this.reportLoading();
   }
 
   reportLoading() {
     if (!this.initialized || !this.canvas || this.ready) return;
+    if (!this.registered) {
+      this.registered = true;
+      this.send("playtestSetCanvas", this.canvas);
+      this.milestone("entry", "registration", this.interacted ? "after-input" : "before-input");
+    }
+    if (!this.gameReady) return;
     this.ready = true;
-    this.send("playtestSetCanvas", this.canvas);
     this.send("gameLoadingFinished");
     this.milestone("entry", "canvas", "ready");
     for (const event of this.pendingEvents) this.send("measure", ...event);
@@ -96,6 +105,7 @@ class PokiPlatform {
     if (!active && this.firstStop) {
       this.firstStop = false;
       this.controlSnapshot("first-stop");
+      this.sceneSnapshot("first-stop");
       this.milestone("interruption", "first-stop", this.paused ? this.pauseReason : this.page.hidden ? "hidden" : "blur");
     }
     this.send(active ? "gameplayStart" : "gameplayStop");
@@ -134,6 +144,10 @@ class PokiPlatform {
       }
       if (seconds >= 360) this.milestone("activity", label, this.activePlayMs - this.lastIntent < 15000 ? "recent" : "idle");
       if (seconds <= 120) this.controlSnapshot(label);
+      if (seconds <= 120 || seconds === 360) this.sceneSnapshot(label);
+      if (seconds === 120 || seconds === 360) {
+        for (const [at, scene] of this.sceneHistory) this.reportScene(at + "-to-" + label, scene);
+      }
     }
     if (active && this.nextCheckpoint < PLAY_SECONDS.length) {
       this.playtimeTimer = setTimeout(
@@ -145,6 +159,20 @@ class PokiPlatform {
 
   activeMs() {
     return this.activePlayMs + (this.active ? performance.now() - this.activeSince : 0);
+  }
+
+  reportScene(label, scene) {
+    for (const key in scene) this.milestone("scene-" + key, label, scene[key]);
+  }
+
+  sceneSnapshot(label) {
+    if (!this.readScene) return;
+    const scene = this.readScene();
+    const now = this.activeMs();
+    scene.input = now - this.lastIntent < 3000 ? "recent" : "quiet";
+    scene.smash = this.lastSmash === undefined ? "none" : now - this.lastSmash < 5000 ? "recent" : "gap";
+    this.reportScene(label, scene);
+    if (label === "30-seconds" || label === "1-minute") this.sceneHistory.push([label, scene]);
   }
 
   observe(hp, goal, intent) {
