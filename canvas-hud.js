@@ -711,7 +711,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     targetId = "";
     if (touch) {
       if (name === "jump" || name === "roof" || name === "dive") targetId = "btn-jump";
-      else if (name === "attack" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
+      else if (name === "attack" || name === "toss" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
       else if (name === "power") targetId = "power";
       else if (name !== "spin") targetId = "stick";
     }

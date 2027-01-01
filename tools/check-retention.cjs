@@ -84,7 +84,7 @@ console.log("Open goals preserve opening quotas and rapid destruction credit.");
 
 const cues = [], events = [];
 const flow = {
-  trial:"flow", player, world, enemies:{pool:[]}, activeSuper:null,
+  trial:"flow", rampage:false, player, world, enemies:{pool:[]}, activeSuper:null,
   missionTransitioning:false, currentMission:{type:"enemies",idle:6},
   cityButton:{hidden:true}, camYaw:0, camera:{}, projVec:{set(){return this},project(){}},
   hud:{guide(a,caption){cues.push(caption)},hideGuide(){cues.push("off")}},

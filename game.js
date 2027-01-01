@@ -6,9 +6,11 @@
 
   const canvas = document.getElementById("scene-canvas");
   // Choose one treatment per playtest. "combined" is for integration checks.
-  const trial = "flow";
+  const trial = "rampage";
+  const rampage = trial === "rampage";
+  let dozerDelay = 0, throwPose = 0;
   const enabled = name => trial === name || trial === "combined";
-  const freeSteering = enabled("steering") || trial === "flow";
+  const freeSteering = enabled("steering") || trial === "flow" || rampage;
   const openGoals = enabled("smash");
   const skyline = enabled("targets");
   const growth = enabled("growth");
@@ -677,6 +679,7 @@
   }
 
   function triggerSuper(move) {
+    if (enemies.carried || throwPose > 0) return;
     if (player.recoil > 0) return;
     if (player.dead || isPaused || superCharge < 100 || activeSuper || player.whipTimer > 0) return;
     const choice = Math.random();
@@ -909,6 +912,7 @@
   const moveKey = "WASD / ←↑↓→", jumpKey = T("SPACE"), punchKey = T("CLICK") + " / J";
   const lessons = {
     move: [moveKey, "Move", "Drag to move"],
+    toss: [punchKey, "Throw enemy"],
     attack: [punchKey, "Hold to smash"],
     approach: [moveKey, "Get closer"],
     climb: [moveKey, "Push into a wall"],
@@ -976,6 +980,10 @@
 
   function teach(dt) {
     runTime += dt;
+    if (enemies.carried) {
+      if (enemies.lift === 1 && !enemies.throwQueued && !answered.toss) showLesson("toss");
+      return;
+    }
     breakTime -= dt;
     lessonAge += dt;
     scanTime -= dt;
@@ -1052,7 +1060,7 @@
   function flowChoice() {
     let best = null, range = 24;
     for (const e of enemies.pool) {
-      if (!e.active || e.launchTime > 0 || Math.abs(e.y-player.y) > 7) continue;
+      if (!e.active || e.held || e.launchTime > 0 || Math.abs(e.y-player.y) > 7) continue;
       const distance = Math.hypot(e.x-player.x,e.z-player.z);
       if (distance < range) { range = distance; best = e; }
     }
@@ -1066,6 +1074,14 @@
 
   function offerFlowTarget(dt, activeIntent) {
     smashGap += dt;
+    if (rampage) {
+      dozerDelay -= dt;
+      if (enemies.carried) { hideCityButton(); hud.hideGuide(); return true; }
+      if (dozerDelay <= 0 && smashGap >= 5 && firstInteracted && intentGrace > 2.5 && !activeSuper &&
+          player.grounded && !player.climbing && !missionTransitioning && runTime >= 5) {
+        dozerDelay = enemies.requestDozer(player, world) ? 25 : 1;
+      }
+    }
     if (!activeIntent || smashGap < 5 || currentMission.idle < 5 || activeSuper ||
         missionTransitioning || currentMission.type !== "enemies" || player.climbing ||
         !cityButton.hidden || !world.isCity(player.x,player.z)) {
@@ -1154,7 +1170,7 @@
       } else currentMission.away = 0;
     }
     const type = currentMission.type;
-    if (trial === "flow" && offerFlowTarget(dt, activeIntent)) return;
+    if ((trial === "flow" || rampage) && offerFlowTarget(dt, activeIntent)) return;
     const preparingRoll = type === "roll" && !missionTransitioning && !activeSuper;
     if (preparingRoll) {
       if (nextScan <= dt || route.first?.flattened || route.second?.flattened) {
@@ -1640,6 +1656,11 @@
       zilla.root.rotation.x = 0;
       zilla.beamGroup.visible = false;
       player.dead = true;
+      if (enemies.carried) {
+        enemies.carried.active = enemies.carried.group.visible = false;
+        enemies.carried.held = false;
+        enemies.carried = null;
+      }
       hideCityButton();
       hideLesson();
       hud.hideGuide();
@@ -1651,7 +1672,7 @@
       clearActiveInputs();
       zilla.slashMesh.visible = false;
       zilla.root.visible = true;
-      zilla.tail1.scale.z = 1;
+      zilla.tail1.scale.z = zilla.updateAppearance(powers,0);
       player.koTimer = knockoutDuration;
       koSide = Math.sin(player.facing)* (hz-player.z) - Math.cos(player.facing)*(hx-player.x) > 0 ? -1 : 1;
       koStartY = player.y;
@@ -1834,6 +1855,7 @@
     reel.active = false;
     audio.stopReel();
     powers.fill(0);
+    zilla.updateAppearance(powers,0);
     evolution.hidden = true;
     startNextMission();
     gameoverOverlay.hidden = true;
@@ -1899,6 +1921,7 @@
     comboPill.hidden = true;
     comboPill.classList.remove("fever");
 
+    dozerDelay = throwPose = 0;
     enemies.resetAll();
     for (const toy of districtToyPool) {
       toy.life = 0;
@@ -1985,6 +2008,12 @@
         if (window.poki) window.poki.titanTime("victory");
         wavePreview();
       }
+      if (r.dozer && !player.dead) {
+        if (window.poki) window.poki.milestone("dozer", "outcome", "destroyed");
+        spawnHeartPickup(r.x, r.y+1, r.z, true);
+        addScore(1000,false);
+        detonateFuelChain(r.x,r.y,r.z);
+      }
       if (r.isBoss && !player.dead) earnPower();
       audio.playCarSmash();
       hitstopTimer = r.isBoss ? 0.08 : 0.04;
@@ -2029,10 +2058,50 @@
     onLaunchHit(result) {
       handleEnemyHitResult(result, false);
     },
-    onLaunchedBuilding(result) {
+    onDozer(action,e) {
+      if (window.poki) window.poki.milestone("dozer", "phase", action);
+      if (action === "warning") {
+        audio.playBuffer("dozer", {maxVoices:1, duckSec:.65});
+        spawnComicPopup(e.x,4,e.z,"⚠ "+T("BULLDOZER"),"big");
+        spawnShockwave(e.x,.3,e.z,4,0xff422b);
+      } else if (action === "ram" && intentGrace > 2.5 && document.hasFocus() && !document.hidden) {
+        hurtPlayer(8,e.x,1,e.z);
+      } else if (action === "crash") {
+        audio.playCarSmash();
+        spawnImpact(e.x,1.3,e.z,5);
+        spawnDustPuffs(e.x,1,e.z,8,2,2,0xfed7aa);
+      }
+    },
+    onGrab(enemy) {
+      hideLesson();
+      audio.playRidePickup();
+      player.squashY = .84;
+      player.squashXZ = 1.13;
+      spawnDustPuffs(enemy.x,enemy.y,enemy.z,5,1.4,1.3,0xffedd5);
+      if (window.poki) window.poki.milestone("carry", "pickup", enemy === enemies.dozer ? "dozer" : enemy.spec.fly ? "flyer" : "ground");
+    },
+    onThrow() {
+      throwPose = .32;
+      player.punchCooldown = .32;
+      respond("toss");
+      audio.playPunchSwing();
+      player.squashY = 1.13;
+      player.squashXZ = .91;
+      if (window.poki) window.poki.milestone("carry", "throw", "released");
+    },
+    onLaunchedObject(object,thrown) {
+      const kind = object.kind ? "prop" : "alive" in object ? "car" : "tree";
+      if (kind === "prop") smashPropWithJuice(object);
+      else if (kind === "car") smashCarWithJuice(object);
+      else smashTreeWithJuice(object);
+      if (window.poki) window.poki.milestone(thrown ? "throw" : "knockback","impact",kind);
+    },
+    onLaunchedBuilding(result,thrown) {
+      if (window.poki) window.poki.milestone(thrown ? "throw" : "knockback","impact","building");
       onLayerDestroyed(result, false, true);
     },
     onLaunchStart(enemy) {
+      if (enemy.thrown) return;
       audio.playHit();
       spawnImpact(enemy.x,enemy.y+1,enemy.z,3.8);
       skill("bowled");
@@ -2083,7 +2152,7 @@
 
   function creditSmash(points) {
     if (player.dead) return;
-    if (trial === "flow") {
+    if (trial === "flow" || rampage) {
       if (flowShown) {
         hud.hideGuide();
         if (!firstCueTracked) {
@@ -2093,6 +2162,12 @@
       }
       flowShown = false;
       smashGap = flowScan = 0;
+    }
+    // If play has already picked up, cancel an unseen approach.
+    const dozer = enemies.dozer;
+    if (dozer?.active && !dozer.held && !dozer.launchTime &&
+        Math.hypot(dozer.x-player.x,dozer.z-player.z)>60) {
+      dozer.active = dozer.group.visible = false;
     }
     if (window.poki) window.poki.lastSmash = window.poki.activeMs();
     if (openGoals && missionIdx >= 2) progressMission("smash", points);
@@ -2563,6 +2638,10 @@
   }
 
   function triggerPunch() {
+    if (enemies.carried && !isPaused && !player.dead) {
+      enemies.throwQueued = true;
+      return;
+    }
     if (player.recoil > 0) return;
     if (activeSuper === "roll" || activeSuper === "spin") return;
     if (isPaused || player.dead || player.punchCooldown > 0 || player.whipTimer > 0) return;
@@ -3114,6 +3193,11 @@
     if (keys.KeyE) camYaw -= 2.2 * dt;
 
     const { ix, iz, mag } = getMoveInput();
+    throwPose = Math.max(0,throwPose-dt);
+    if (rampage && mag > .12 && player.grounded && !player.climbing && !activeSuper && !promoRecording &&
+        player.punchTimer <= 0 && player.whipTimer <= 0 && player.punchCooldown <= 0) {
+      enemies.grabNearby(player,world);
+    }
     if (mag > .12 || keys.KeyQ || keys.KeyE) recentInput = true;
     if (moveStarted && !runMoved && mag > 0.12 && Math.hypot(player.x - moveOriginX, player.z - moveOriginZ) >= 1) {
       runMoved = true;
@@ -3543,6 +3627,7 @@
     zilla.bodyPivot.position.y = 0;
     zilla.headPivot.rotation.x = 0;
     zilla.headPivot.rotation.y = 0;
+    zilla.leftArm.position.y = zilla.rightArm.position.y = .72;
     zilla.leftArm.rotation.z = 0;
     zilla.rightArm.rotation.z = 0;
     zilla.rideMounts.skateboard.rotation.set(0, 0, 0);
@@ -3799,7 +3884,7 @@
     zilla.tail3.rotation.y = Math.sin(tailWave - 1.8) * 0.42;
 
     zilla.tailArc.visible = false;
-    zilla.tail1.scale.z = 1;
+    zilla.tail1.scale.z = zilla.updateAppearance(powers,dt);
     if (player.recoil > 0 || (player.flinch > 0 && !activeSuper && player.punchTimer <= 0 && player.whipTimer <= 0)) {
       const t = 1 - (player.recoil || player.flinch)/recoilDuration;
       const bend = Math.sin(Math.PI*Math.sqrt(t)) * (gentleKO.matches ? .45 : 1);
@@ -3860,7 +3945,8 @@
     zilla.leftLeg.rotation.x = aerial ? -0.95 * extend : -0.2 * extend;
     zilla.rightLeg.rotation.x = aerial ? 0.72 * extend : 0.2 * extend;
     const rangeScale = aerial ? 1 : whipRadius(powers[1]) / BASE_WHIP_RADIUS;
-    zilla.tail1.scale.z = 1 + extend * (aerial ? 0.54 : 1.22 * rangeScale - 1);
+    const restLength = zilla.tail1.scale.z;
+    zilla.tail1.scale.z += extend * ((aerial ? Math.max(restLength,1.54) : 1.22*rangeScale) - restLength);
     zilla.tail1.rotation.set(-0.12 * extend, -wind * 0.35, 0);
     zilla.tail2.rotation.set(0.16 * extend, -wind * 0.24, 0);
     zilla.tail3.rotation.set(0.14 * extend, -wind * 0.2, 0);
@@ -4366,6 +4452,36 @@
         missionIdx = lessonStage;
         lessonStage = lessonStage === 8 ? 6 : lessonStage + 1;
         startNextMission();
+        dbgPanel.hidden = true;
+      });
+      wireDbg("dbg-carry", () => {
+        if (player.dead || isPaused) return;
+        registerFirstInput();
+        clearRide();
+        enemies.resetAll();
+        const tank = enemies.pool.find(e=>e.spec.id==="tank");
+        tank.active = tank.group.visible = true;
+        tank.hp = tank.maxHp = 3;
+        tank.held = tank.thrown = tank.isBoss = false;
+        tank.x = player.x;
+        tank.y = player.y;
+        tank.z = player.z+2;
+        tank.launchTime = 0;
+        tank.recovery = 12;
+        tank.group.position.set(tank.x,tank.y,tank.z);
+        dbgPanel.hidden = true;
+      });
+      wireDbg("dbg-evolve", () => {
+        powers[0]++;
+        powers[1]++;
+        powers[2] = Math.min(5,powers[2]+1);
+        updatePowerLabels();
+        dbgPanel.hidden = true;
+      });
+      wireDbg("dbg-dozer", () => {
+        if (player.dead || isPaused) return;
+        registerFirstInput();
+        enemies.requestDozer(player,world);
         dbgPanel.hidden = true;
       });
       wireDbg("dbg-crowded", () => {
@@ -4914,6 +5030,18 @@
     updatePlayer(dt);
     const _tUpd0 = performance.now();
     animateGodzilla(dt, time);
+    if (enemies.carried || throwPose > 0) {
+      enemies.updateCarry(dt,player,time);
+      const held = enemies.carried;
+      const release = 1-throwPose/.32;
+      const raise = held ? enemies.lift : Math.max(0,1-release*3);
+      const pitch = -2.32*raise - (held ? .35*(1-raise) : .88*(1-raise)*(1-release));
+      const tilt = held ? -.13*raise : .32*Math.sin(Math.PI*release);
+      zilla.torsoGroup.rotation.set(tilt,0,0);
+      zilla.leftArm.position.y = zilla.rightArm.position.y = .72 + .57*raise;
+      zilla.leftArm.rotation.set(pitch,0,-.14);
+      zilla.rightArm.rotation.set(pitch,0,.14);
+    }
     // Blink briefly during post-hit i-frames
     zilla.root.visible = player.hp === player.maxHp || player.invulnTimer > .5 || gentleKO.matches || player.invulnTimer <= 0 || Math.floor(time * 22) % 2 === 0;
     world.updateBuildings(dt);

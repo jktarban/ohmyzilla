@@ -466,7 +466,73 @@
     bodyPivot.add(rideMounts.bulldozer);
     for (const key in rideMounts) rideMounts[key].visible = false;
 
+    // Store original vertex data once. Body and ink expand around the same
+    // local anchors, with no extra meshes, material changes or render passes.
+    const palettes = [
+      [0xffba27,0xff702b,0xff384d,0xfa46af,0xaa57ff,0x498bff,0x00dfeb],
+      [0x42df8a,0x00becb,0x477aff,0xb85eff,0xff508d,0xff982e,0xffdf42],
+      [0x22deff,0x3888ff,0x9458ff,0xff52cd,0xffde3b]
+    ];
+    const grade = new THREE.Color();
+    function region(pivot, start, count, cx, cy, cz) {
+      const meshes = pivot.children[0].children;
+      const color = meshes[0].geometry.attributes.color;
+      const first = start*24, end = first + count*24;
+      const original = color.array.slice(first*3,end*3);
+      const positions = meshes.map(m=>m.geometry.attributes.position);
+      const bases = positions.map(a=>a.array.slice(first*3,end*3));
+      for (const mesh of meshes) mesh.geometry.boundingSphere.radius *= 1.6;
+      return function apply(hex, scale) {
+        if (hex) grade.setHex(hex);
+        for (let i=first; i<end; i++) {
+          const j = (i-first)*3;
+          const face = Math.floor(i/4)%6;
+          const light = face===2 ? 1.18 : face===3 ? .62 : face<2 ? .87 : 1;
+          if (hex) color.setXYZ(i,grade.r*light,grade.g*light,grade.b*light);
+          else color.setXYZ(i,original[j],original[j+1],original[j+2]);
+          for (let k=0;k<positions.length;k++) {
+            const b = bases[k];
+            positions[k].setXYZ(i,cx+(b[j]-cx)*scale,cy+(b[j+1]-cy)*scale,cz+(b[j+2]-cz)*scale);
+          }
+        }
+        color.needsUpdate = true;
+        for (const pos of positions) pos.needsUpdate = true;
+      };
+    }
+    // Indices follow the box order in makeArm, tail3, torso and head above.
+    const knucklesL = region(leftArm,1,3,-.2,-.68,.95);
+    const knucklesR = region(rightArm,1,3,.2,-.68,.95);
+    const tip = region(tail3,0,1,0,0,-.35);
+    const ridge = region(torsoGroup,6,4,0,0,-.45);
+    const crown = region(headPivot,10,1,0,1.15,-.35);
+    const last = [0,0,0];
+    let targetLength = 1, length = 1;
+    function updateAppearance(levels,dt) {
+      for (let i=0;i<3;i++) {
+        const level=levels[i];
+        if (level===last[i]) continue;
+        last[i]=level;
+        const palette=palettes[i];
+        const hex=level ? palette[(level-1)%palette.length] : 0;
+        const strength=level/(level+3);
+        if (i===0) {
+          knucklesL(hex,1+.68*strength);
+          knucklesR(hex,1+.68*strength);
+        } else if (i===1) {
+          targetLength=1+.85*strength;
+          if (!level) length=1;
+          tip(hex,1+.45*strength);
+        } else {
+          ridge(hex,1+.32*strength);
+          crown(hex,1+.8*strength);
+        }
+      }
+      length += (targetLength-length)*Math.min(1,dt*8);
+      return length;
+    }
+
     return {
+      updateAppearance,
       root,
       bodyPivot,
       torsoGroup,

@@ -112,6 +112,20 @@
         }
       }
 
+      const rig = VoxelToon.createRideMesh("bulldozer", true);
+      rig.userData.halo.visible = false;
+      rig.userData.part.children[1].material = VoxelToon.getEnemyOutlineMaterial();
+      const lights = new THREE.Mesh(VoxelToon.buildVoxelGeometry([-1,1].map(side => ({
+        x:1.2*side,y:1.65,z:2.08,w:.55,h:.46,d:.25,color:0xfff8ad
+      }))),new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false}));
+      rig.add(lights);
+      rig.visible = false;
+      this.group.add(rig);
+      this.dozer = { group:rig, lights, typeIdx:-1, active:false, markerHeight:3.8,
+        spec:{id:"ram-dozer",name:"BULLDOZER",radius:2.3,fly:false}, tint:0xffbe08, recovery:0 };
+      this.pool.push(this.dozer);
+      this.carried = null;
+      this.grabDelay = 0;
       this.titans = new window.TitanFight(scene, this);
       this.markers = makeThreatMarkers(this.pool.length);
       this.scene.add(this.markers);
@@ -263,6 +277,10 @@
       for (let k = 0; k < this.pool.length; k++) if (this.pool[k].active) activeNow++;
 
       for (let i = 0; i < count; i++) {
+        if (activeNow >= MAX_ACTIVE && isBossWave && i === 0 && this.dozer.active && !this.dozer.held && !this.dozer.launchTime) {
+          this.dozer.active = this.dozer.group.visible = false;
+          activeNow--;
+        }
         if (activeNow >= MAX_ACTIVE && !(isBossWave && i === 0)) break;
         // Primary wave archetype + recycled mix of other archetypes on higher waves
         const desiredType =
@@ -275,6 +293,7 @@
         slot.tint = tint;
         slot.isBoss = isBoss;
         slot.bodyMat.color.setHex(tint);
+        slot.thrown = slot.held = false;
         slot.active = true;
         activeNow++;
         slot.maxHp = isBoss ? 12 + waveNum : slot.spec.hp + (waveNum >= 5 ? 1 : 0);
@@ -338,7 +357,7 @@
       }
       // Fallback: recycle any inactive archetype slot
       for (let i = 0; i < this.pool.length; i++) {
-        if (!this.pool[i].active) return this.pool[i];
+        if (!this.pool[i].active && this.pool[i] !== this.dozer) return this.pool[i];
       }
       return null;
     }
@@ -367,8 +386,157 @@
       if (this.callbacks.onEnemyShoot) this.callbacks.onEnemyShoot();
     }
 
+    // Reserve the slot while held. It cannot fire, absorb area hits or be recycled.
+    grabNearby(player, world) {
+      if (this.carried || this.grabDelay > 0) return false;
+      let best = null, nearest = Infinity;
+      for (const e of this.pool) {
+        if (!e.active || e.isBoss || e.isTitan || e.launchTime > 0 || e === this.titans.active) continue;
+        const dx = e.x-player.x, dz = e.z-player.z;
+        const d = Math.hypot(dx,dz);
+        const height = e.y + (e.spec.fly ? 0 : 1.5) - player.y;
+        if (height < -.35 || height > 5.3 || d > 2.15 + Math.min(2,e.spec.radius) || d >= nearest) continue;
+        let blocked = false;
+        for (const b of world.activeBuildings) {
+          if (b.flattened || !b.layers.length || world.getBuildingTopY(b) < player.y+1) continue;
+          if (Math.abs(player.x+dx*.5-b.x) < b.w*.5 && Math.abs(player.z+dz*.5-b.z) < b.d*.5) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) { best = e; nearest = d; }
+      }
+      if (!best) return false;
+      this.carried = best;
+      best.held = true;
+      best.attackTimer = best.recovery = best.hurtFlash = 0;
+      best.playerStrike = false;
+      if (best.bodyMat) best.bodyMat.color.setHex(best.tint);
+      this.lift = 0;
+      this.throwQueued = false;
+      this.callbacks.onGrab?.(best);
+      return true;
+    }
+
+    updateCarry(dt, player, time) {
+      const e = this.carried;
+      if (!e) return;
+      this.lift = Math.min(1, this.lift + dt*4.5);
+      const t = this.lift, ease = t*(2-t);
+      const f = player.facing, reach = .96 + .12*Math.sin(time*5);
+      const bob = .08*Math.sin(time*8);
+      e.x += (player.x + Math.sin(f)*reach - e.x)*ease;
+      e.z += (player.z + Math.cos(f)*reach - e.z)*ease;
+      e.y += (player.y + 5.76 + bob + .38*Math.sin(t*Math.PI) - e.y)*ease;
+      e.group.position.set(e.x,e.y,e.z);
+      e.group.scale.setScalar(1 - ease*.26);
+      e.group.rotation.set(.08*Math.sin(time*9),f + ease*Math.PI/2,.07*Math.sin(time*12),"YXZ");
+      if (t < 1 || !this.throwQueued) return;
+      this.carried = null;
+      e.held = false;
+      e.group.scale.setScalar(1);
+      this.grabDelay = .65;
+      e.thrown = true;
+      // Pitch down so the tumbling body reaches street traffic within the arc.
+      this.launchEnemy(e, Math.sin(f), Math.cos(f), 99, -5.5);
+      e.vx *= 1.45;
+      e.vz *= 1.45;
+      this.callbacks.onThrow?.(e);
+    }
+
+    requestDozer(player, world) {
+      const e = this.dozer;
+      if (e.active || this.carried || this.getActiveBoss() || player.y > 2 || !world.isCity(player.x,player.z)) return false;
+      let count = 0;
+      for (const other of this.pool) if (other.active) count++;
+      if (count >= (IS_MOBILE ? 8 : 20)) return false;
+      const x = Math.round(player.x/48)*48, z = Math.round(player.z/48)*48;
+      e.alongX = Math.abs(player.z-z) < Math.abs(player.x-x);
+      const dir = (e.alongX ? Math.sin(player.facing) : Math.cos(player.facing)) >= 0 ? 1 : -1;
+      for (let i=0; i<2; i++) {
+        const side = i ? -dir : dir;
+        e.x = e.alongX ? player.x+side*80 : x;
+        e.z = e.alongX ? z : player.z+side*80;
+        if (world.isCity(e.x,e.z) && world.isCity((e.x+player.x)/2,(e.z+player.z)/2)) break;
+        if (i) return false;
+      }
+      e.active = e.group.visible = true;
+      e.hp = 1;
+      e.y = .2;
+      e.launchTime = e.chargeTime = e.chargeWindup = e.age = e.smoke = 0;
+      e.rammed = e.held = e.thrown = false;
+      e.group.position.set(e.x,e.y,e.z);
+      e.group.scale.setScalar(1);
+      this.callbacks.onDozer?.("approach",e);
+      return true;
+    }
+
+    updateDozer(e, dt, time, player, world) {
+      e.age += dt;
+      const dx = player.x-e.x, dz = player.z-e.z, distance = Math.hypot(dx,dz);
+      if (e.age > 10 || distance > 110 || world.isInWater(e.x,e.z)) {
+        e.active = e.group.visible = false;
+        return;
+      }
+      if (!e.chargeTime && !e.chargeWindup && distance < 18) {
+        e.chargeWindup = 1.15;
+        this.callbacks.onDozer?.("warning",e);
+      }
+      let speed = 0;
+      const charging = e.chargeTime > 0;
+      if (charging) {
+        e.chargeTime = Math.max(0, e.chargeTime - dt);
+        speed = 23;
+      } else {
+        const approach = distance > 30;
+        const ax = approach && !e.alongX ? 0 : dx;
+        const az = approach && e.alongX ? 0 : dz;
+        const norm = Math.max(.001, Math.hypot(ax,az));
+        e.vx = ax/norm;
+        e.vz = az/norm;
+        if (e.chargeWindup > 0) {
+          e.chargeWindup = Math.max(0,e.chargeWindup-dt);
+          if (!e.chargeWindup) e.chargeTime = 1.55;
+        } else speed = 27;
+      }
+      e.x += e.vx*speed*dt;
+      e.z += e.vz*speed*dt;
+      const rev = e.chargeWindup > 0;
+      e.group.position.set(e.x,.2 + .045*Math.sin(time*34),e.z);
+      e.group.rotation.set(rev ? .055*Math.sin(time*42) : 0,Math.atan2(e.vx,e.vz),.018*Math.sin(time*21));
+      e.lights.visible = rev ? Math.sin(time*19)>0 : e.chargeTime>0;
+      e.smoke -= dt;
+      if (e.smoke <= 0 && distance < 45) {
+        e.smoke = rev ? .055 : .12;
+        this.spawnTrailPuff(e.x + e.vz*1.2,3.3,e.z - e.vx*1.2,rev ? 0x374151 : 0x94a3b8);
+      }
+      const x = e.x+e.vx*2.8, z = e.z+e.vz*2.8;
+      if (speed > 0) {
+        for (const p of world.activeProps) {
+          if (!p.destroyed && p.kind !== "bridge" && Math.hypot(p.x-x,p.z-z)<p.radius+1.8 && world.destroyProp(p))
+            this.callbacks.onEnemySmashProp?.(p);
+        }
+        for (const b of world.activeBuildings) {
+          if (b.flattened || !b.layers.length || Math.abs(b.x-x)>b.w*.5+1 || Math.abs(b.z-z)>b.d*.5+1) continue;
+          const hit = world.destroyBuildingLayer(b,0);
+          if (hit) this.callbacks.onEnemyDestroyLayer?.(hit);
+          e.active = e.group.visible = false;
+          this.callbacks.onDozer?.("crash",e);
+          return;
+        }
+      }
+      if (e.chargeTime > 0 && !e.rammed && player.y < 3 && Math.hypot(player.x-x,player.z-z)<3) {
+        e.rammed = true;
+        this.callbacks.onDozer?.("ram",e);
+      }
+      if (charging && e.chargeTime <= 0) {
+        e.active = e.group.visible = false;
+        this.callbacks.onDozer?.("crash",e);
+      }
+    }
+
     damageEnemy(enemy, dmg = 1) {
-      if (!enemy || !enemy.active) return null;
+      if (!enemy || !enemy.active || enemy.held) return null;
       enemy.hp -= enemy.recovery > 0 ? dmg * 2 : dmg;
       enemy.hurtFlash = 0.16;
       enemy.squash = 1.0;
@@ -380,6 +548,7 @@
         enemy.group.scale.set(1, 1, 1);
         return {
           killed: true,
+          dozer: enemy === this.dozer,
           isBoss: wasBoss,
           x: enemy.x,
           y: enemy.y + 1.2,
@@ -411,7 +580,7 @@
       this.titans.beamHit(ox, oz, dirX, dirZ, length, width, dmg, onHit);
       for (let i = 0; i < this.pool.length; i++) {
         const e = this.pool[i];
-        if (!e.active) continue;
+        if (!e.active || e.held) continue;
         const rx = e.x - ox;
         const rz = e.z - oz;
         const along = rx * dirX + rz * dirZ;
@@ -434,7 +603,7 @@
     }
 
     launchEnemy(enemy, dirX, dirZ, damage, lift = 2) {
-      if (enemy.isBoss || enemy.launchTime > 0) return false;
+      if (enemy.isBoss || enemy.held || (enemy === this.dozer && !enemy.thrown) || enemy.launchTime > 0) return false;
       const length = Math.hypot(dirX, dirZ);
       if (length < 0.001) return false;
       enemy.vx = dirX / length * 27;
@@ -464,7 +633,7 @@
       let connected = false;
       if (!flyersOnly || this.titans.active?.spec.altitude) connected = this.titans.sphereHit(x, y, z, radius, damage, onHit);
       for (const enemy of this.pool) {
-        if (!enemy.active || enemy.launchTime > 0 || (flyersOnly && !enemy.spec.fly)) continue;
+        if (!enemy.active || enemy.held || enemy.launchTime > 0 || (flyersOnly && !enemy.spec.fly)) continue;
         const ey = enemy.spec.fly ? enemy.y : enemy.y + 1.4;
         if (Math.hypot(enemy.x - x, (ey - y) * 0.72, enemy.z - z) > enemy.spec.radius + radius) continue;
         connected = true;
@@ -526,24 +695,60 @@
         hitBuilding = building;
         firstHit = entry;
       }
+      // Sweep the same segment against smaller street targets. Resolve only
+      // the first contact, even when the last frame crosses a thin target.
+      let object = null;
+      const length2 = stepX*stepX + stepZ*stepZ;
+      for (let set=0; set<3 && enemy.launchTime>0; set++) {
+        const list = set===0 ? world.cars : set===1 ? world.activeTrees : world.activeProps;
+        for (let j=0;j<list.length;j++) {
+          const p = list[j];
+          if (set===0 ? !p.alive : p.destroyed) continue;
+          const dx = p.x-fromX, dz = p.z-fromZ, reach = radius+p.radius;
+          if (Math.abs(dx)>reach+Math.abs(stepX) || Math.abs(dz)>reach+Math.abs(stepZ)) continue;
+          const h = set===0 ? p.mesh.position.y+1 : set===1 ? 2 : p.kind==="bridge" ? 5 : p.y;
+          if (Math.abs(centerY-h)>halfHeight+(set===0 ? 1.2 : 2)) continue;
+          const dot = dx*stepX+dz*stepZ, c = dx*dx+dz*dz-reach*reach;
+          const disc = dot*dot-length2*c;
+          if (c>0 && (dot<=0 || disc<0)) continue;
+          const entry = c<=0 ? 0 : (dot-Math.sqrt(disc))/length2;
+          if (entry>1 || entry>=firstHit) continue;
+          object = p;
+          firstHit = entry;
+          hitBuilding = null;
+        }
+      }
+      if (object) {
+        enemy.x = fromX + stepX*firstHit;
+        enemy.z = fromZ + stepZ*firstHit;
+        enemy.launchTime = 0;
+        this.callbacks.onLaunchedObject?.(object,enemy.thrown);
+        if (!enemy.active) return;
+        this.callbacks.onStunt?.("bowled",enemy.x,enemy.y,enemy.z);
+      }
       if (hitBuilding) {
         enemy.x = fromX + stepX * firstHit;
         enemy.z = fromZ + stepZ * firstHit;
         const floor = Math.max(0, Math.min(hitBuilding.layers.length - 1, Math.floor(centerY / hitBuilding.layerHeight)));
         const result = world.destroyBuildingLayer(hitBuilding, floor);
         if (result) {
-          this.callbacks.onLaunchedBuilding?.(result);
+          this.callbacks.onLaunchedBuilding?.(result,enemy.thrown);
           this.callbacks.onStunt?.("bowled", enemy.x, enemy.y, enemy.z);
         }
         enemy.launchDamage++;
         enemy.launchTime = 0;
       }
+      if (enemy.thrown && enemy.launchTime > 0 && this.titans.active &&
+          this.titans.sphereHit(enemy.x,centerY,enemy.z,radius,5,this.callbacks.onLaunchHit)) {
+        enemy.launchTime = 0;
+        this.callbacks.onStunt?.("bowled",enemy.x,enemy.y,enemy.z);
+      }
       for (const other of this.pool) {
         if (enemy.launchTime <= 0) break;
-        if (other === enemy || !other.active || other.launchTime > 0) continue;
+        if (other === enemy || !other.active || other.held || other.launchTime > 0) continue;
         if (Math.hypot(enemy.x - other.x, enemy.y - other.y, enemy.z - other.z) > enemy.spec.radius + other.spec.radius) continue;
-        if (!this.launchEnemy(other, enemy.vx, enemy.vz, 2)) {
-          const result = this.damageEnemy(other, 2);
+        if (enemy.thrown || !this.launchEnemy(other, enemy.vx, enemy.vz, 2)) {
+          const result = this.damageEnemy(other, enemy.thrown ? 5 : 2);
           if (result) this.callbacks.onLaunchHit?.(result);
         }
         this.callbacks.onStunt?.("bowled", enemy.x, enemy.y, enemy.z);
@@ -792,7 +997,7 @@
     forEachSphereHit(cx, cy, cz, radius, damage, onHit) {
       this.titans.sphereHit(cx, cy, cz, radius, damage, onHit);
       for (const enemy of this.pool) {
-        if (!enemy.active) continue;
+        if (!enemy.active || enemy.held) continue;
         const y = enemy.spec.fly ? enemy.y : enemy.y + 1.4;
         if (Math.hypot(enemy.x - cx, (y - cy) * 0.72, enemy.z - cz) <= enemy.spec.radius + radius) {
           const result = this.damageEnemy(enemy, damage);
@@ -804,7 +1009,7 @@
     updateMarkers(camera, player) {
       let count = 0;
       for (const enemy of this.pool) {
-        if (!enemy.active) continue;
+        if (!enemy.active || enemy.held) continue;
         const dx = enemy.x - player.x;
         const dz = enemy.z - player.z;
         if (dx * dx + dz * dz > 60 * 60) continue;
@@ -821,12 +1026,15 @@
     }
 
     resetAll() {
+      this.carried = null;
+      this.grabDelay = 0;
       this.titans.reset();
       this.markers.count = 0;
       this.wave = 0;
       this.threat = 0;
       this.threshold = 100;
       for (let i = 0; i < this.pool.length; i++) {
+        this.pool[i].held = this.pool[i].thrown = false;
         this.pool[i].active = false;
         this.pool[i].group.visible = false;
       }
@@ -842,6 +1050,7 @@
     }
 
     update(dt, time, player, world) {
+      this.grabDelay = Math.max(0,this.grabDelay-dt);
       this.titans.update(dt, time, player, world);
       const px = player.x;
       const py = player.y + 2.4;
@@ -850,12 +1059,13 @@
 
       for (let i = 0; i < this.pool.length; i++) {
         const e = this.pool[i];
-        if (!e.active) continue;
+        if (!e.active || e.held) continue;
 
         if (e.launchTime > 0) {
           this.updateLaunchedEnemy(e, dt, world);
           continue;
         }
+        if (e === this.dozer) { this.updateDozer(e,dt,time,player,world); continue; }
         const spec = e.spec;
         const dx = px - e.x;
         const dz = pz - e.z;
@@ -1107,7 +1317,7 @@
         // Enemy-to-enemy separation so enemies NEVER overlap each other!
         for (let j = i + 1; j < this.pool.length; j++) {
           const other = this.pool[j];
-          if (!other.active) continue;
+          if (!other.active || other.held || other === this.dozer) continue;
           if (other.spec.fly !== spec.fly) continue;
           const sdx = e.x - other.x;
           const sdz = e.z - other.z;

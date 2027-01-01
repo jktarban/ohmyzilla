@@ -4,6 +4,7 @@ const MUSIC_LEVEL = 0.11;
 const DUCKED_MUSIC_LEVEL = 0.04;
 
 const AUDIO_FILES = {
+  dozer: "assets/audio/dozer.wav",
   "reel-roll": "assets/audio/reel-roll.wav",
   "reel-lock": "assets/audio/reel-lock.wav",
   "reel-win": "assets/audio/reel-win.wav",
@@ -30,6 +31,7 @@ const AUDIO_FILES = {
 };
 
 const SFX_LEVELS = {
+  dozer: .34,
   "reel-roll": .31,
   "reel-lock": .35,
   "reel-win": .51,
