@@ -6,8 +6,8 @@
 
   const canvas = document.getElementById("scene-canvas");
   // Choose one treatment per playtest. "combined" is for integration checks.
-  const trial = "rampage";
-  const rampage = trial === "rampage";
+  const trial = "cruise";
+  const rampage = trial === "rampage" || trial === "cruise";
   let dozerDelay = 0, throwPose = 0;
   const enabled = name => trial === name || trial === "combined";
   const freeSteering = enabled("steering") || trial === "flow" || rampage;
@@ -663,7 +663,7 @@
 
   function addSuperCharge(amount) {
     if (superTimer > 0 || player.dead || superCharge >= 100) return;
-    superCharge = Math.min(100, superCharge + amount * (1 + 0.15 * Math.min(5, powers[2])));
+    superCharge = Math.min(100, superCharge + amount * (1 + (titanTier>=3 ? .25 : 0) + 0.15 * Math.min(5, powers[2])));
     // A full meter starts the move on the next simulation tick.
     updateSuperHUD();
   }
@@ -795,7 +795,14 @@
   const noteIntent = () => { recentInput = true; };
   window.addEventListener("keydown", noteIntent);
   window.addEventListener("pointerdown", noteIntent);
-  let playerBuildings = 0, titanTail = false;
+  let playerBuildings = 0, titanTail = false, titanTier = 0;
+  let freshThrow = false, deliberateThrows = 0, openingMisses = 0;
+  const titanLabels = ["tail","armor","spines","smash"];
+  const titanRewards = ["Titan Tail", "Armored fists", "Radiant spines", "Mega smash"];
+  function previewTitan(wave) {
+    const prize = titanTier < 4 ? T(titanRewards[titanTier]) : "👑 +5000";
+    spawnComicPopup(player.x, player.y+5, player.z, "👹 "+T("WAVE {0}",wave)+" → "+prize, "big");
+  }
   const cityButton = document.getElementById("return-city");
   const route = { first: null, second: null, range: ROLL_SPEED * SUPER_DURATION };
   const destination = { x: 0, z: 0, range: route.range };
@@ -899,7 +906,8 @@
       if (b.flattened || !b.layers.length || (landmark && (!b.theme || b.theme === "tower"))) continue;
       const distance = Math.hypot(Math.max(0, Math.abs(b.x - player.x) - b.w / 2),
         Math.max(0, Math.abs(b.z - player.z) - b.d / 2));
-      const preferTower = skyline && runHit && finish && !landmark;
+      const preferTower = (skyline || (rampage && currentMission.idle>=5)) && runHit && finish && !landmark;
+      if (b.theme==="liner" && distance<15 && finish) return b;
       const cost = preferTower ? distance - (b.layers.length >= 6 && distance <= 24 ? 9 : 0)
         : distance + (finish ? Math.min(14, b.layers.length * 2) : 0);
       if (cost < best) { best = cost; target = b; }
@@ -984,6 +992,12 @@
       if (enemies.lift === 1 && !enemies.throwQueued && !answered.toss) showLesson("toss");
       return;
     }
+    if (!touchLayout.matches && !runHit && !activeSuper && !currentMission.attackReminder &&
+        (openingMisses>=2 || runTime>=3)) {
+      currentMission.attackReminder=true;
+      hideLesson();
+      showLesson("attack");
+    }
     breakTime -= dt;
     lessonAge += dt;
     scanTime -= dt;
@@ -1012,7 +1026,8 @@
         showLesson("move");
         return;
       }
-      if (lesson === "move" || lesson === "attack") return;
+      if (lesson === "attack" && runPressed && lessonAge>1.5) { hideLesson(.25); return; }
+      else if (lesson === "move" || lesson === "attack") return;
       if (lessonAge > (lesson === "jump" ? 5 : 3.2) || (lesson === "dive" && (player.grounded || player.stompQueued)) ||
           ((lesson === "roll" || lesson === "spin" || lesson === "beam") && activeSuper !== lesson) ||
           (lesson === "approach" && runHit)) hideLesson(1.5);
@@ -1027,7 +1042,7 @@
     if (!runPressed && runTime > .7 && (!attempted.attack || (moveStarted && !shown.attack))) showLesson("attack");
     else if (runPressed && !runHit && !shown.approach) showLesson("approach");
     else if (!moveStarted && !attempted.move) showLesson("move");
-    else if (runTime > 3 && !learned.hold && !shown.hold && runHit) showLesson("hold");
+    else if (runTime > 3 && !learned.hold && !shown.hold && runHit && (touchLayout.matches || (currentMission.idle>=3 && smashGap>=2))) showLesson("hold");
     else if (!missionTransitioning && currentMission.idle > 2 && guideTarget && guideKind &&
              (guideKind === "cars" || guideKind === "fuel" || guideKind === "bowled") && guideTarget !== road && !shown[guideKind]) showLesson(guideKind);
 
@@ -1092,6 +1107,11 @@
     if (flowScan <= 0 || flowTarget?.flattened || flowTarget?.active === false) {
       flowScan = .4;
       flowTarget = flowChoice();
+      if (rampage && flowTarget && !flowTarget.layers && !flowTarget.isBoss && !flowTarget.isTitan && !currentMission.lured) {
+        flowTarget.lureTime=3;
+        currentMission.lured=true;
+        stageEvent("enemy-approaching");
+      }
     }
     if (!flowTarget) return false;
     const t = flowTarget;
@@ -1202,14 +1222,32 @@
           route.second && !route.second.flattened ? route.second : null) :
         kind === "buildings" ? nearestWall(true) : kind === "landmarks" ? nearestWall(true, true) :
         kind === "enemies" ? null : nearestObjective(kind);
-      if ((kind === "fuel" || kind === "bowled") && (!guideTarget ||
+      const stalled = rampage && activeIntent && currentMission.idle>=5 && !activeSuper && !missionTransitioning;
+      if (currentMission.assisted && currentMission.idle-currentMission.helpTime>9) currentMission.assisted=false;
+      if (stalled && !currentMission.assisted && (kind==="fuel" || kind==="cars" || kind==="bowled")) {
+        const target = guideTarget && guideTarget!==road ? guideTarget : null;
+        const dx=target ? target.x-player.x : 0, dz=target ? target.z-player.z : 0;
+        if (kind==="bowled" || !target || Math.hypot(dx,dz)>14 || dx*Math.sin(camYaw)+dz*Math.cos(camYaw)>3) {
+          const help=kind==="bowled" ? world.supplyBowling(player.x,player.z) :
+            world.sendTraffic(kind,player.x,player.z,camYaw);
+          if(help){
+            guideTarget=help;
+            currentMission.assisted=true;
+            currentMission.helpTime=currentMission.idle;
+            stageEvent("help-arrived");
+          }
+        }
+      }
+      if (!currentMission.assisted && (kind === "fuel" || kind === "bowled") && (!guideTarget ||
           Math.hypot(guideTarget.x-player.x, guideTarget.z-player.z) > 26)) {
         const supply = world.supplyMissionProp(kind, player.x, player.z);
         if (supply && !currentMission.supplied) { currentMission.supplied = true; stageEvent("supplied"); }
         guideTarget = supply || guideTarget;
       }
       const buildingGoal = kind === "buildings" || kind === "approach" || kind === "roll" || kind === "landmarks";
-      const outside = currentMission.away > 0 || !nearestWall();
+      const localShip = guideTarget?.theme==="liner" &&
+        Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z)<32;
+      const outside = !localShip && (currentMission.away > 0 || !nearestWall());
       const distant = guideTarget && guideTarget !== road &&
         Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z) > 32;
       const unavailable = !guideTarget || guideTarget === road;
@@ -1227,7 +1265,7 @@
         }
       }
       const stranded = unavailable || outside || distant;
-      const offerReturn = districtWall && currentMission.idle >= (stranded ? 3 : 8) &&
+      const offerReturn = !localShip && districtWall && currentMission.idle >= (stranded ? 3 : 8) &&
         (stranded || currentMission.travel >= 35) &&
         Math.hypot(player.x-destination.x, player.z-destination.z) > 10 &&
         !activeSuper;
@@ -1274,11 +1312,11 @@
     // Pin the cue to the actual goal when the camera can see it.
     const pin = guideTarget !== road && guideTarget !== destination && (!guideTarget.layers || guideTarget.group.parent?.visible);
     if (pin) {
-      const height = skyline && guideTarget.layers ? Math.min(8, world.getBuildingTopY(guideTarget)) : (guideTarget.y || 0) + 2;
+      const height = (skyline || guideTarget.theme==="liner") && guideTarget.layers ? Math.min(8, world.getBuildingTopY(guideTarget)) : (guideTarget.y || 0) + 2;
       projVec.set(guideTarget.x, height, guideTarget.z).project(camera);
     }
     const angle = Math.atan2(guideTarget.x - player.x, player.z - guideTarget.z) + camYaw;
-    hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? "🏢" + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", false, pin ? projVec : null);
+    hud.guide(angle, guideTarget === road || guideTarget === destination ? "🏙️" : guideTarget.layers ? (guideTarget.theme==="liner" ? "🚢" : "🏢") + guideTarget.layers.length : kind === "cars" ? "🚗" : kind === "fuel" ? "⛽" : kind === "bowled" ? "🎳" : "👊", false, pin ? projVec : null);
   }
 
   let moveStarted = false;
@@ -1300,7 +1338,7 @@
 
   const BASE_WHIP_RADIUS = 5.6;
   function whipRadius(level) {
-    return BASE_WHIP_RADIUS + level * 0.8 + (titanTail ? 2 : 0);
+    return BASE_WHIP_RADIUS + level * 0.8 + (titanTier>=4 ? 4 : titanTail ? 2 : 0);
   }
 
   function updatePowerLabels() {
@@ -1428,6 +1466,10 @@
     }
     if (!currentMission || missionTransitioning || currentMission.type !== type) return;
     if (!currentMission.count) stageEvent("first-progress");
+    if (currentMission.assisted) {
+      stageEvent("progress-after-help");
+      currentMission.assisted=false;
+    }
     if (currentMission.idle >= 10) {
       stageEvent("resumed");
       nextScan = 0;
@@ -1532,6 +1574,7 @@
     const count = ++playerBuildings;
     updateBuildingsHUD(count);
     if (window.poki) {
+      if (count === 1) window.poki.flattened = true;
       if (count === 1) window.poki.milestone("player", "first-building", "flattened");
       if (count === 1) window.poki.milestone("destruction", "first-building", "flattened");
       if (count === 5) window.poki.milestone("destruction", "5-buildings", "flattened");
@@ -1672,7 +1715,7 @@
       clearActiveInputs();
       zilla.slashMesh.visible = false;
       zilla.root.visible = true;
-      zilla.tail1.scale.z = zilla.updateAppearance(powers,0);
+      zilla.tail1.scale.z = zilla.updateAppearance(powers,0,titanTier);
       player.koTimer = knockoutDuration;
       koSide = Math.sin(player.facing)* (hz-player.z) - Math.cos(player.facing)*(hx-player.x) > 0 ? -1 : 1;
       koStartY = player.y;
@@ -1837,6 +1880,8 @@
       else if (!automatic) window.poki.retry(retrySeconds);
     }
     titanTail = false;
+    titanTier = openingMisses = 0;
+    freshThrow = false;
     rescueUsed = false;
     powerEcho = -1;
     world.clearMissionProps();
@@ -1855,7 +1900,7 @@
     reel.active = false;
     audio.stopReel();
     powers.fill(0);
-    zilla.updateAppearance(powers,0);
+    zilla.updateAppearance(powers,0,titanTier);
     evolution.hidden = true;
     startNextMission();
     gameoverOverlay.hidden = true;
@@ -1996,10 +2041,14 @@
       if (r.isTitan) {
         titanWon = true;
         if (!player.dead) {
-          if (!titanTail) {
+          if (titanTier < 4) {
+            titanTier++;
             titanTail = true;
-            spawnComicPopup(player.x, player.y + 8, player.z, T("Titan Tail"), "big");
-            if (window.poki) window.poki.milestone("titan", "tail", "unlocked");
+            spawnComicPopup(player.x, player.y + 8, player.z, T(titanRewards[titanTier-1]), "big");
+            if (window.poki) {
+              window.poki.milestone("titan",titanLabels[titanTier-1],"unlocked");
+              window.poki.cleared("titan-"+titanLabels[titanTier-1]);
+            }
           }
           healPlayer(40);
           addScore(5000, false);
@@ -2074,6 +2123,7 @@
     },
     onGrab(enemy) {
       hideLesson();
+      freshThrow=false;
       audio.playRidePickup();
       player.squashY = .84;
       player.squashXZ = 1.13;
@@ -2081,6 +2131,12 @@
       if (window.poki) window.poki.milestone("carry", "pickup", enemy === enemies.dozer ? "dozer" : enemy.spec.fly ? "flyer" : "ground");
     },
     onThrow() {
+      if (freshThrow) deliberateThrows++;
+      if (window.poki) {
+        window.poki.milestone("throw", "input", freshThrow ? "fresh" : "held");
+        if (freshThrow && deliberateThrows===2) window.poki.milestone("throw","fresh","second");
+      }
+      freshThrow=false;
       throwPose = .32;
       player.punchCooldown = .32;
       respond("toss");
@@ -2183,6 +2239,7 @@
       wavePreview();
       if (titanWon) {
         titanWon = false;
+        if (titanTier && titanTier<4) previewTitan(wave+10-wave%10);
         if (window.poki) window.poki.titanTime("next-wave");
       }
       if (window.poki) {
@@ -2190,7 +2247,7 @@
         if (info.spawnedWave.isTitan) window.poki.titanTime("encounter");
         if (info.spawnedWave.isTitan) window.poki.milestone("combat", "titan", "encountered");
       }
-      if (wave % 10 === 7) spawnComicPopup(player.x, player.y + 5, player.z, "👹 " + T("WAVE {0}", wave + 3) + " → " + (titanTail ? "👑 +5000" : T("Titan Tail")), "big");
+      if (wave % 10 === 7) previewTitan(wave+3);
       audio.playEnemyAlert();
       pulsePill(threatPill, 180);
       if (info.spawnedWave.isTitan) spawnComicPopup(player.x, player.y + 5, player.z, T(info.spawnedWave.headline), "big");
@@ -2556,12 +2613,13 @@
     resumeAutomaticRun();
     runPressed = true;
     if (lesson === "move" && !runHit) hideLesson();
-    respond("attack");
+    if (touchLayout.matches) respond("attack");
+    if (enemies.carried && !enemies.throwQueued) freshThrow=true;
     if (guideKind === "cars" || guideKind === "fuel" || guideKind === "bowled") respond(guideKind);
     if (player.punchCooldown > 0 || player.whipTimer > 0) {
       if (window.poki) window.poki.milestone("attack", "blocked", "cooldown");
     }
-    if (lesson === "hold") hideLesson(.65);
+
     skill("attack");
     skill("hold");
     if (window.poki) window.poki.attackPressed(source);
@@ -2585,6 +2643,7 @@
     if (missedJab) {
       if (window.poki) window.poki.milestone("attack", "after-miss", "hit");
     }
+    respond("attack");
     runHit = true;
     if (!missionTransitioning) updateMissionHUD();
   }
@@ -2649,7 +2708,8 @@
     // available, saving a primed whip for the next grounded attack.
     if (player.jabs === 2 && player.grounded && !player.climbing && !activeSuper) {
       skill("combo");
-      respond("hold");
+      if (window.poki) window.poki.milestone("input", "combo", heldTime>=.35 ? "held" : "tapped");
+      if (lesson==="hold") hideLesson(.65);
       player.jabs = 0;
       player.punchSide = 1;
       player.punchTimer = 0;
@@ -2765,7 +2825,7 @@
     }
 
     if (enemies.launchEnemiesInSphere(
-      fistX, fistY + 0.8, fistZ, 5, 2 + powers[0], Math.sin(player.facing), Math.cos(player.facing), onSuperEnemyHit
+      fistX, fistY + 0.8, fistZ, 5, 2 + powers[0] + (titanTier>=2 ? 1 : 0), Math.sin(player.facing), Math.cos(player.facing), onSuperEnemyHit
     )) attackHit("enemy");
     if (!jabContact && !promoRecording && !runHit) {
       const wall = nearestWall();
@@ -2773,6 +2833,7 @@
       const reason = !wall ? "no-wall" : dx * fx + dz * fz < 0 ? "wall-behind" :
         Math.hypot(Math.max(0, Math.abs(dx)-wall.w/2), Math.max(0, Math.abs(dz)-wall.d/2)) > 4.5 ?
           "wall-far" : "near-wall";
+      openingMisses++;
       missedJab = true;
       if (window.poki) window.poki.firstMiss(reason);
       nextScan = 0;
@@ -2780,6 +2841,11 @@
   }
 
   function onLayerDestroyed(res, isStomp, fromSuper = false, hitX = player.x, hitY = res.y + .6, hitZ = player.z) {
+    if (res.theme==="liner") {
+      spawnShockwave(res.x,.28,res.z, res.flattenedNow ? 23 : 10,0x71efff);
+      if (res.flattenedNow) spawnWaterSplash(res.x,0,res.z,true);
+      if (window.poki) window.poki.milestone("cruise","deck",res.flattenedNow?"sunk":isStomp?"stomp":"broken");
+    }
     audio.playHit();
     if (!fromSuper) hitstopTimer = isStomp ? 0.055 : 0.04;
     const lightBurst = IS_MOBILE && fromSuper;
@@ -3884,7 +3950,7 @@
     zilla.tail3.rotation.y = Math.sin(tailWave - 1.8) * 0.42;
 
     zilla.tailArc.visible = false;
-    zilla.tail1.scale.z = zilla.updateAppearance(powers,dt);
+    zilla.tail1.scale.z = zilla.updateAppearance(powers,dt,titanTier);
     if (player.recoil > 0 || (player.flinch > 0 && !activeSuper && player.punchTimer <= 0 && player.whipTimer <= 0)) {
       const t = 1 - (player.recoil || player.flinch)/recoilDuration;
       const bend = Math.sin(Math.PI*Math.sqrt(t)) * (gentleKO.matches ? .45 : 1);
@@ -4179,14 +4245,28 @@
     sunLight.target.updateMatrixWorld();
   }
 
+  let shipFraming=0;
   function updateCameraAndSky(dt) {
     // Dynamic third-person follow camera with building collision pull-in + cutaway!
     const pBoost = getPortraitDistBoost();
     const titan = enemies.titans.active;
     const titanDistance = titan ? Math.hypot(titan.x - player.x, titan.z - player.z) : Infinity;
     const bossFraming = promoRecording ? 0 : Math.max(0, Math.min(10, (47 - titanDistance) * 0.4));
-    const desiredDist = promoRecording ? 15.5 : (player.climbing ? 22 : 20.5) + pBoost + bossFraming;
-    const desiredHeight = promoRecording ? 8.8 : (player.climbing ? 11.5 : 12.5) + pBoost * 0.45;
+    let shipView=0;
+    if (!promoRecording && !titan && !player.climbing && !player.standingBuilding) {
+      for (const b of world.activeBuildings) {
+        if (b.theme!=="liner" || b.flattened) continue;
+        const dx=player.x-b.x, dz=player.z-b.z;
+        const facing=dx*Math.sin(camYaw)+dz*Math.cos(camYaw);
+        if (facing<=0) continue;
+        const distance=Math.hypot(dx,dz);
+        const weight=Math.min(1, (35-distance)/10, facing/6, b.layers.length/5);
+        shipView=Math.max(shipView, weight);
+      }
+    }
+    shipFraming+=(shipView-shipFraming)*Math.min(1,dt*4);
+    const desiredDist = promoRecording ? 15.5 : (player.climbing ? 22 : 20.5) + pBoost + bossFraming + shipFraming*6;
+    const desiredHeight = promoRecording ? 8.8 : (player.climbing ? 11.5 : 12.5) + pBoost * 0.45 + shipFraming*6;
 
     const pivotX = player.x;
     const pivotY = player.y + 3.2;
@@ -4301,7 +4381,7 @@
     }
 
     // FOV punch on big hits (relative to responsive base FOV)
-    const baseFov = getBaseFov();
+    const baseFov = Math.min(72,getBaseFov()+shipFraming*8);
     if (fovKick > 0.05) {
       fovKick = Math.max(0, fovKick - dt * 24);
       camera.fov = baseFov + fovKick;
@@ -4312,7 +4392,7 @@
     }
 
     camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
-    _camTargetVec.set(player.x, player.y + 3.0, player.z);
+    _camTargetVec.set(player.x, player.y + 3.0 + shipFraming*4*frac, player.z);
     camLook.lerp(_camTargetVec, Math.min(1, 11 * dt));
     camera.lookAt(camLook);
 
@@ -4649,8 +4729,10 @@
       });
       wireDbg("dbg-lake", () => {
         // Chunk (-2, 0) is guaranteed Lake biome!
-        player.x = -96;
+        player.x = -81;
         player.z = 0;
+        camYaw = Math.PI/2;
+        player.facing = -1.57;
         player.y = 1.0;
         player.vy = 0;
         world.updateStreaming(player.x, player.z, 0, 0);
@@ -5083,6 +5165,7 @@
     if (promoRecording) renderer.render(scene, camera);
     else hud.render(scene, camera, now);
     if (window.poki) {
+      if (!frameCount) window.poki.timing("frame");
       if (!frameCount) window.poki.milestone("entry", "first-frame", window.poki.registered ? "registered" : "before-registration");
     }
     const _tRen1 = performance.now();

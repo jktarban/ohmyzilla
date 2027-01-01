@@ -30,6 +30,10 @@ async function check(device, attack) {
   api.firstInput();
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(api.ready);
+  assert.ok(events.includes("entry/initial-focus/visible"));
+  for (const label of ["input","registration","ready"]) {
+    assert.equal(events.filter(event=>event==="startup/"+label+"/under-500ms").length,1);
+  }
   assert.ok(events.includes("entry/canvas/ready"));
   assert.ok(events.includes("entry/canvas/focused"));
   api.observe(21, "cars", true);
@@ -111,6 +115,9 @@ async function check(device, attack) {
     assert.ok(events.includes("midgame-goal/" + m + "-minutes/cars"));
     assert.ok(events.includes("midgame-hp/" + m + "-minutes/critical"));
   }
+  assert.ok(events.includes("opening-style/6-minutes/tap-hit"));
+  assert.ok(events.includes("opening-building/5-seconds/standing"));
+  assert.ok(events.includes("interruption/smash-gap/none"));
   assert.ok(events.includes("attack/30-seconds/hit"));
   assert.ok(events.includes("movement/30-seconds/moved"));
   assert.ok(events.includes("skill-climb/1-minute/success"));

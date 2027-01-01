@@ -26,6 +26,7 @@ class PokiPlatform {
     this.ready = false;
     this.active = false;
     if (!sdk) return;
+    this.milestone("entry","initial-focus",this.focused && !page.hidden ? "visible" : "background");
 
     host.addEventListener("focus", () => {
       this.focused = true;
@@ -59,7 +60,14 @@ class PokiPlatform {
       });
   }
 
+  timing(name) {
+    if (!this.sdk) return;
+    const ms=performance.now();
+    this.milestone("startup",name,ms<500?"under-500ms":ms<1500?"500-1500ms":ms<3000?"1500-3000ms":"over-3s");
+  }
+
   loaded(canvas) {
+    if (!this.gameReady) this.timing("ready");
     this.gameReady = true;
     this.canvas = canvas;
     this.reportLoading();
@@ -69,6 +77,7 @@ class PokiPlatform {
     if (!this.initialized || !this.canvas || this.ready) return;
     if (!this.registered) {
       this.registered = true;
+      this.timing("registration");
       this.send("playtestSetCanvas", this.canvas);
       this.milestone("entry", "registration", this.interacted ? "after-input" : "before-input");
     }
@@ -84,6 +93,7 @@ class PokiPlatform {
   firstInput() {
     if (!this.sdk || this.interacted) return;
     this.interacted = true;
+    this.timing("input");
     this.focused = this.page.hasFocus?.() ?? this.focused;
     this.milestone("controls", "first-input", "received");
     this.reportGameplay();
@@ -105,6 +115,8 @@ class PokiPlatform {
     if (!active && this.firstStop) {
       this.firstStop = false;
       this.controlSnapshot("first-stop");
+      const gap=this.activePlayMs-(this.lastSmash || 0);
+      this.milestone("interruption","smash-gap",this.lastSmash===undefined?"none":gap<5000?"recent":gap<10000?"5-10s":"10s-plus");
       this.sceneSnapshot("first-stop");
       this.milestone("interruption", "first-stop", this.paused ? this.pauseReason : this.page.hidden ? "hidden" : "blur");
     }
@@ -120,6 +132,10 @@ class PokiPlatform {
       const seconds = PLAY_SECONDS[this.nextCheckpoint++];
       const label = seconds < 60 ? seconds + "-seconds" : seconds === 60 ? "1-minute" : seconds / 60 + "-minutes";
       this.milestone("playtime", label, "reached");
+      if (seconds===30) this.openingStyle=this.skills.hold==="success"?"held":this.attackState==="hit"?"tap-hit":this.attackState;
+      if (seconds===30 || seconds===60 || seconds===120 || seconds===360)
+        this.milestone("opening-style",label,this.openingStyle);
+      if (seconds<=60) this.milestone("opening-building",label,this.flattened?"flattened":"standing");
       if (seconds === 30 || seconds === 60) {
         const health = this.hp <= 25 ? "critical" : this.hp <= 60 ? "hurt" : "healthy";
         this.earlyStates.push([label, health, this.goal || "unknown", this.attackState,

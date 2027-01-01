@@ -294,6 +294,7 @@
         slot.isBoss = isBoss;
         slot.bodyMat.color.setHex(tint);
         slot.thrown = slot.held = false;
+        slot.lureTime = 0;
         slot.active = true;
         activeNow++;
         slot.maxHp = isBoss ? 12 + waveNum : slot.spec.hp + (waveNum >= 5 ? 1 : 0);
@@ -1106,6 +1107,12 @@
           }
         }
 
+        const lure=e.lureTime>0 && !e.isBoss && !e.isTitan;
+        if (lure) {
+          e.lureTime-=dt;
+          e.fireTimer=Math.max(e.fireTimer,.65);
+          e.meleeCooldown=Math.max(e.meleeCooldown,.65);
+        }
         e.meleeCooldown = Math.max(0, e.meleeCooldown - dt);
         if (spec.fly) {
           // Approach swiftly from far skyline, then orbit CLOSE & swoop within Zilla's jump-punch reach!
@@ -1118,7 +1125,7 @@
             e.orbitAngle += e.orbitDir * (spec.speed / Math.max(8, spec.range)) * dt;
             // Periodic swoop-in so flyers dip right into punch/jump range!
             const swoop = Math.sin(time * 1.7 + i * 1.3);
-            const desiredDist = spec.range * (swoop > 0.2 ? 0.55 : 0.85);
+            const desiredDist = lure ? 2.8 : spec.range * (swoop > 0.2 ? 0.55 : 0.85);
             const targetX = px + Math.cos(e.orbitAngle) * desiredDist;
             const targetZ = pz + Math.sin(e.orbitAngle) * desiredDist;
             e.x += (targetX - e.x) * Math.min(1, 2.6 * dt);
@@ -1190,7 +1197,7 @@
         } else {
           // Ground enemies approach swiftly from down the street!
           const moveSpd = distXZ > 36 ? spec.speed * 1.45 : spec.speed;
-          const stopDist = spec.isCreature ? spec.radius + player.radius + 0.45 : spec.melee ? 2.6 : spec.range * 0.72;
+          const stopDist = lure && !spec.isCreature ? 2.8 : spec.isCreature ? spec.radius + player.radius + 0.45 : spec.melee ? 2.6 : spec.range * 0.72;
           let isMoving = false;
           if (distXZ > stopDist && !e.playerStrike) {
             e.x += (dx / distXZ) * moveSpd * dt;

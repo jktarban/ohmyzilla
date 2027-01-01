@@ -632,7 +632,7 @@ window.createCanvasHUD = function (renderer, mobile) {
   let lastKeys = "", lastLabel = "", isTouch = false;
   // Each cap has a raised rim and its own travel. Direction clusters mirror
   // the physical keyboard, including the gap above A and D.
-  const keyRest = sprite(26);
+  const keyRest = sprite(26), holdFill = plane(27,0x6bf795);
   let cluster = false;
   function drawKeys(mesh, name, keys, down) {
     const ctx = begin(mesh, 422, 128);
@@ -703,6 +703,7 @@ window.createCanvasHUD = function (renderer, mobile) {
   function coach(name, keys, label, touch) {
     lessonName = name;
     lessonStart = performance.now();
+    holdFill.visible = false;
     lessonText.visible = keyRest.visible = keyArt.visible = glove.visible = ripple.visible = false;
     if (!name) return;
     lastKeys = keys;
@@ -747,7 +748,14 @@ window.createCanvasHUD = function (renderer, mobile) {
     lessonText.position.set(x, -y - (desktop ? (cluster ? 84 : 66) : 0)*keyScale, -1);
     lessonText.scale.set(600*scale, 68*scale, 1);
     if (desktop) {
-      keyArt.visible = phase < .56;
+      const holdHint=lessonName==="hold" || lessonName==="attack";
+      keyArt.visible = phase < (holdHint ? .79 : .56);
+      if (holdHint && keyArt.visible) {
+        const h=33*Math.min(1,phase/.45);
+        holdFill.position.set(x-76*keyScale,-y+(19+h/2)*keyScale,-1);
+        holdFill.scale.set(17*keyScale,h*keyScale,1);
+        holdFill.visible=true;
+      } else holdFill.visible=false;
       keyRest.visible = !keyArt.visible;
       const mesh = keyArt.visible ? keyArt : keyRest;
       mesh.position.set(x, -y + 8*keyScale, -1);

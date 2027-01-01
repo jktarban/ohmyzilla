@@ -4,6 +4,9 @@
 const gameLanguages = ["en", "fr", "it", "de", "es", "tr", "pt", "ru", "zh", "ja", "ko"];
 const gameTranslations = new Map(`
 Back to city|Retour en ville|Torna in città|Zurück zur Stadt|Volver a la ciudad|Şehre dön|Voltar à cidade|В город|返回城市|街に戻る|도시로 돌아가기
+Armored fists|Poings blindés|Pugni corazzati|Panzerfäuste|Puños blindados|Zırhlı yumruklar|Punhos blindados|Бронекулаки|装甲铁拳|装甲パンチ|강철 주먹
+Radiant spines|Épines lumineuses|Spine luminose|Leuchtstacheln|Espinas brillantes|Parlak dikenler|Espinhos brilhantes|Сияющие шипы|发光背刺|光る背びれ|빛나는 등가시
+Mega smash|Méga choc|Mega colpo|Mega-Schlag|Megagolpe|Mega darbe|Megagolpe|Мегаудар|超级重击|メガスマッシュ|메가 강타
 Titan Tail|Queue de titan|Coda titanica|Titanenschwanz|Cola de titán|Titan kuyruğu|Cauda de titã|Хвост титана|泰坦巨尾|タイタンテール|타이탄 꼬리
 Move|Bouge|Muoviti|Bewegen|Muévete|Hareket et|Mova-se|Двигайся|移动|移動|이동
 Drag to move|Glisse pour bouger|Trascina per muoverti|Zum Bewegen ziehen|Arrastra para moverte|Hareket için sürükle|Arraste para mover|Веди пальцем|拖动移动|ドラッグで移動|드래그로 이동

@@ -14,7 +14,7 @@ const host = "127.0.0.1";
 const normal = process.argv.includes("--normal");
 const target = normal ? "Normal" : "Poki";
 const trial = process.argv.find(arg => arg.startsWith("--trial="))?.slice(8);
-if (trial !== undefined && !["control","steering","flow","rampage","smash","targets","growth","manual","pressure","combined"].includes(trial)) {
+if (trial !== undefined && !["control","steering","flow","rampage","cruise","smash","targets","growth","manual","pressure","combined"].includes(trial)) {
   throw new Error("Unknown recovery trial");
 }
 const sdk = "https://game-cdn.poki.com/scripts/v2/poki-sdk.js";

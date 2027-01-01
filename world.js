@@ -363,12 +363,14 @@
       this.activeBuildings = []; // flat list of buildings in visible/nearby chunks for fast collision
       this.activeTrees = [];
       this.activeProps = [];
-      // Two reusable objective props live outside persistent chunk records.
-      this.supplies = ["fuel", "stunt"].map(kind => {
+      // Reusable objective props live outside persistent chunk records.
+      this.supplies = ["fuel", "stunt", "tanker", "stunt", "stunt"].map(model => {
+        const kind = model === "tanker" ? "fuel" : model;
         const toy = kind === "stunt" ? "baseball" : null;
-        const mesh = toy ? createDistrictToy(toy) : VoxelToon.createPropMesh(kind);
+        const mesh = toy ? createDistrictToy(toy) : VoxelToon.createPropMesh(model);
         const prop = { ...PROP_META[kind], kind, toy, mesh, destroyed: true,
           temporary: true, x: 0, z: 0, y: PROP_META[kind].yOffset };
+        if (model === "tanker") prop.radius = 2.65;
         mesh.visible = false;
         this.worldGroup.add(mesh);
         this.activeProps.push(prop);
@@ -744,6 +746,10 @@
           flattened: Boolean(record && record.flattened),
         };
 
+        if (building.flattened && spec.theme==="liner") {
+          buildings.push(building);
+          return;
+        }
         if (building.flattened) {
           const rubble = VoxelToon.createRubblePileMesh(spec.w, spec.d, palette.wall);
           bGroup.add(rubble);
@@ -762,7 +768,7 @@
               palette,
               isGround,
               isRoof,
-              styleSeed,
+              spec.theme === "liner" ? Math.min(orig,3) : styleSeed,
               spec.theme
             );
             const y = stackIdx * LAYER_HEIGHT + LAYER_HEIGHT * 0.5;
@@ -814,15 +820,19 @@
         group.add(createLakeWaterSurfaceMesh());
         addTower(18, -18, 8);
 
+        addBuilding(`b:${cx}:${cz}:liner`,
+          {theme:"liner",lx:0,lz:0,w:12,d:30}, 6,
+          {wall:0xfff7e4,trim:0x12335c,win:0x1689ba,accent:0xed4147},0);
+
         // Floating smashable voxel sailboats!
         for (let b = 0; b < 3; b++) {
-          const bx = (rand() * 2 - 1) * 12;
-          const bz = (rand() * 2 - 1) * 12;
+          const bx = (b%2 ? -1 : 1)*(10+rand()*4);
+          const bz = -10+b*10+rand()*2;
           addProp(`p:${cx}:${cz}:boat${b}`, "boat", bx, bz, rand() * Math.PI * 2);
         }
         // Giant voxel lilypads with pink lotus flowers!
         for (let l = 0; l < 6; l++) {
-          const lx = (rand() * 2 - 1) * 14;
+          const lx = (l%2 ? -1 : 1)*(8+rand()*7);
           const lz = (rand() * 2 - 1) * 14;
           addProp(`p:${cx}:${cz}:lily${l}`, "lilypad", lx, lz, rand() * Math.PI * 2);
         }
@@ -1224,9 +1234,11 @@
         record.flattened = true;
         flattenedNow = true;
         this.stats.buildingsDestroyed++;
-        const rubble = VoxelToon.createRubblePileMesh(building.w, building.d, building.palette.wall);
-        building.group.add(rubble);
-        building.rubbleMesh = rubble;
+        if (building.theme !== "liner") {
+          const rubble = VoxelToon.createRubblePileMesh(building.w, building.d, building.palette.wall);
+          building.group.add(rubble);
+          building.rubbleMesh = rubble;
+        }
       }
 
       return {
@@ -1258,6 +1270,85 @@
         prop.destroyed = true;
         prop.mesh.visible = false;
       }
+    }
+
+    // Choose an approaching lane in a loaded city, never through the lake.
+    sendTraffic(kind,x,z,yaw) {
+      const truck = this.supplies[2];
+      if (kind === "fuel" && !truck.destroyed && Math.hypot(truck.x-x,truck.z-z)<36) return truck;
+      let best=Infinity, alongX=false, start=0, lane=0, dir=1, stop=0;
+      for (const c of this.chunks.values()) {
+        if (!c.group.visible || c.biome !== "city") continue;
+        for (let i=0;i<4;i++) {
+          const horizontal=i<2, sign=i%2 ? -1 : 1;
+          const center=horizontal ? c.wx : c.wz;
+          const cross=horizontal ? c.wz+sign*2.4 : c.wx-sign*2.4;
+          const end=center+Math.max(-16,Math.min(16,(horizontal?x:z)-center));
+          const from=center-sign*18;
+          const dx=(horizontal?from:cross)-x, dz=(horizontal?cross:from)-z;
+          const distance=Math.hypot(dx,dz);
+          if ((end-from)*sign<(kind==="cars"?13:9) || distance<15 || distance>38) continue;
+          const cost=Math.abs(cross-(horizontal?z:x)) + distance*.25 +
+            Math.max(0,dx*Math.sin(yaw)+dz*Math.cos(yaw));
+          if(cost>=best) continue;
+          let blocked=false;
+          for(const prop of this.activeProps){
+            if(prop.destroyed || prop===truck || prop.kind==="bridge") continue;
+            const offset=((horizontal?prop.x:prop.z)-from)*sign;
+            if(offset > -3 && offset < (end-from)*sign+3 &&
+                Math.abs((horizontal?prop.z:prop.x)-cross)<prop.radius+1.2){ blocked=true; break; }
+          }
+          if(blocked) continue;
+          best=cost; alongX=horizontal; start=from; lane=cross; dir=sign; stop=end;
+        }
+      }
+      if(!Number.isFinite(best)) return null;
+      let first=null;
+      const count=kind==="fuel"?1:3;
+      for(let i=0;i<count;i++){
+        let item=truck;
+        if(kind==="cars"){
+          item=null;
+          for(const car of this.cars){
+            if(!car.alive || Math.hypot(car.x-x,car.z-z)>52){item=car;break;}
+          }
+          if(!item) break;
+          item.alive=true;
+          item.axis=alongX?"x":"z";
+          item.uturnTimer=item.respawnTimer=0;
+          item.speed=8;
+        } else {
+          item.destroyed=false;
+          item.alongX=alongX;
+          item.stop=stop;
+        }
+        const at=start+(count-1-i)*dir*5;
+        item.dir=dir;
+        item.x=alongX?at:lane;
+        item.z=alongX?lane:at;
+        item.mesh.position.set(item.x,.04,item.z);
+        item.mesh.rotation.set(0,alongX?dir*Math.PI/2:dir>0?0:Math.PI,0);
+        item.mesh.visible=true;
+        if(!first) first=item;
+      }
+      return first;
+    }
+
+    supplyBowling(x,z) {
+      const ball=this.supplyMissionProp("bowled",x,z);
+      if(!ball) return null;
+      const horizontal=Math.abs(ball.x-Math.round(ball.x/48)*48)>1;
+      for(let i=3;i<=4;i++){
+        const extra=this.supplies[i];
+        if(!extra.destroyed) continue;
+        const shift=i===3?3:-3;
+        extra.x=ball.x+(horizontal?shift:0);
+        extra.z=ball.z+(horizontal?0:shift);
+        extra.mesh.position.set(extra.x,extra.y,extra.z);
+        extra.mesh.visible=true;
+        extra.destroyed=false;
+      }
+      return ball;
     }
 
     supplyMissionProp(kind, x, z) {
@@ -1633,6 +1724,13 @@
     }
 
     updateCars(dt, px, pz) {
+      const truck=this.supplies[2];
+      if(!truck.destroyed){
+        const axis=truck.alongX?"x":"z";
+        const delta=truck.stop-truck[axis];
+        truck[axis]+=Math.sign(delta)*Math.min(Math.abs(delta),dt*7);
+        truck.mesh.position[axis]=truck[axis];
+      }
       const maxRange = 98;
       for (let i = 0; i < this.cars.length; i++) {
         const car = this.cars[i];

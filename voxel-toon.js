@@ -507,14 +507,16 @@
     const crown = region(headPivot,10,1,0,1.15,-.35);
     const last = [0,0,0];
     let targetLength = 1, length = 1;
-    function updateAppearance(levels,dt) {
+    let previousTier=0;
+    function updateAppearance(levels,dt,tier=0) {
       for (let i=0;i<3;i++) {
         const level=levels[i];
-        if (level===last[i]) continue;
+        if (level===last[i] && tier===previousTier) continue;
         last[i]=level;
         const palette=palettes[i];
-        const hex=level ? palette[(level-1)%palette.length] : 0;
-        const strength=level/(level+3);
+        const evolved = tier>=4 || (i===0 && tier>=2) || (i===1 && tier>=1) || (i===2 && tier>=3);
+        const hex=evolved ? (tier>=4 ? 0xff5522 : i===2 ? 0x24faff : i===1 ? 0xffaa22 : 0xffdc62) : level ? palette[(level-1)%palette.length] : 0;
+        const strength=level/(level+3)+(evolved ? .32 : 0);
         if (i===0) {
           knucklesL(hex,1+.68*strength);
           knucklesR(hex,1+.68*strength);
@@ -527,6 +529,7 @@
           crown(hex,1+.8*strength);
         }
       }
+      previousTier=tier;
       length += (targetLength-length)*Math.min(1,dt*8);
       return length;
     }
@@ -565,7 +568,53 @@
     let cached = buildingLayerGeoCache.get(key);
     if (!cached) {
       const boxes = [];
-      if (theme === "house") {
+      if (theme === "liner") {
+        // One merged mesh per deck. The prow faces +Z.
+        const add = (x,y,z,w,h,d,color)=>boxes.push({x,y,z,w,h,d,color});
+        const navy=0x12335c, glass=0x1689ba, white=0xfff7e4, red=0xed4147;
+        const hull = isGround || styleSeed===1;
+        const beam = hull ? w : isRoof ? w-2 : w-1;
+        const depth = hull ? d : isRoof ? d-9 : styleSeed===2 ? d-3 : d-6;
+        const nose = depth/2;
+        add(0,0,-1.5,beam,h-.05,depth-3,hull?navy:white);
+        for(let i=0;i<3;i++) add(0,0,nose-2.5+i,beam-2-i*3,h-.05,1,hull?navy:white);
+        add(0,1.38,-1.5,beam+.25,.24,depth-2.8,hull?red:navy);
+        if(isGround) add(0,-1.3,-1.5,w+.14,1,depth-3,red);
+        for(const side of [-1,1]){
+          const x=side*beam/2;
+          if(!hull) add(x,.34,-1.5,.16,1.14,depth-4,navy);
+          for(let i=2-nose;i<=nose-4;i+=2){
+            add(x,.34,i,.22,hull ? .58 : .84,hull ? .65 : 1.55,hull?0xffdd73:glass);
+          }
+          if(styleSeed===2) for(let z=-10;z<=8;z+=6){
+            add(x,-.25,z,1.75,1.15,4,0xff7614);
+            add(x,.48,z,1.52,.34,3.25,white);
+          }
+          if(!hull) add(side*1.8,.35,nose,2.6,.8,.12,glass);
+          if(styleSeed===1){
+            add(side*3.6,1.55,12,1,.18,4,white);
+            add(side*2.6,1.55,14,1,.18,1,white);
+          }
+          add(side*3,.32,-nose,4.7,.96,.12,glass);
+        }
+        if(isRoof){
+          add(0,1.56,-7,7,.14,5,0x27d6ea);
+          for(const side of [-1,1]) {
+            add(side*4.85,2.18,-1,.14,.15,18,white);
+            for(let z=-10;z<=8;z+=3) add(side*4.85,1.81,z,.15,.74,.14,white);
+          }
+          for(const z of [-1,4]){
+            add(0,3.35,z,3.6,3.7,3.6,red);
+            add(0,3.65,z,3.68,.72,3.68,white);
+            add(0,5.36,z,3.9,.75,3.9,navy);
+          }
+          add(0,2.18,9,10,1.48,3,navy);
+          add(0,2.5,9,10.2,.66,3.15,glass);
+          add(0,3,9,10.6,.35,3.5,white);
+          add(0,4.5,9,.28,3,.28,navy);
+          add(1,5.6,9,2,1,.18,red);
+        }
+      } else if (theme === "house") {
         boxes.push(
           { x: 0, y: -0.49, z: 0, w, h: 2, d, color: palette.wall },
           { x: 0, y: 0.63, z: 0, w: w + 0.4, h: 0.33, d: d + 0.5, color: palette.accent },
@@ -818,7 +867,7 @@
     group.add(mesh);
 
     // Skip extra LineSegments draw call on mobile GPUs (cuts building draw calls in HALF for 60fps!)
-    if (!IS_MOBILE) {
+    if (!IS_MOBILE && theme !== "liner") {
       const edges = new THREE.LineSegments(cached.outlineGeom, VoxelToon.getEdgeLineMaterial());
       group.add(edges);
     }
@@ -1033,6 +1082,19 @@
           { x: 1.72, y: 0.48, z: 0, w: 0.14, h: 0.78, d: 0.82, color: 0xd97706 },
           { x: 0.4, y: 0.95, z: 0.1, w: 1.1, h: 0.22, d: 0.65, color: 0x22c55e }, // moss patch
         ];
+      } else if (kind === "tanker") {
+        boxes = [];
+        const add=(x,y,z,w,h,d,color)=>boxes.push({x,y,z,w,h,d,color});
+        add(0,.52,0,2.2,.48,5.6,0x243452);
+        add(0,1.26,2,2.3,1.8,1.6,0xf43b25);
+        add(0,1.65,2,2.36,.64,1.68,0x10456a);
+        add(0,1.6,-.84,2.24,1.5,3.8,0xed3530);
+        add(0,2.4,-.84,1.56,.38,3.75,0xf34b33);
+        add(0,1.59,-.84,2.3,.42,3.84,0xffdb29);
+        for(const side of [-1,1]){
+          add(.8*side,.9,2.82,.45,.25,.15,0xfff5ba);
+          for(const z of [-2,-.86,1.9]) add(1.06*side,.38,z,.48,.85,.88,0x142035);
+        }
       } else if (kind === "fuel") {
         // Explosive Red & Yellow Gas Station / Fuel Tank Cluster!
         boxes = [

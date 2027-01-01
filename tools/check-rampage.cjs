@@ -24,6 +24,14 @@ for(let i=1;i<=5;i++){
 assert.equal(zilla.updateAppearance([0,0,0],.01),1);
 assert.deepEqual(parts.map(colors),base);
 
+for(let tier=1;tier<=4;tier++){
+  zilla.updateAppearance([0,0,0],.25,tier);
+  assert.notDeepEqual(colors(zilla.tail3),base[2]);
+  if(tier>=2) assert.notDeepEqual(colors(zilla.leftArm),base[0]);
+  if(tier>=3) assert.notDeepEqual(colors(zilla.torsoGroup),base[3]);
+}
+assert.equal(zilla.updateAppearance([0,0,0],.25,0),1);
+assert.deepEqual(parts.map(colors),base);
 const events=[];
 const manager = new window.EnemyManager(new THREE.Scene(),{
   onDozer:action=>events.push(action),
