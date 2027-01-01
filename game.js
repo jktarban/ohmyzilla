@@ -6,9 +6,9 @@
 
   const canvas = document.getElementById("scene-canvas");
   // Choose one treatment per playtest. "combined" is for integration checks.
-  const trial = "steering";
+  const trial = "flow";
   const enabled = name => trial === name || trial === "combined";
-  const freeSteering = enabled("steering");
+  const freeSteering = enabled("steering") || trial === "flow";
   const openGoals = enabled("smash");
   const skyline = enabled("targets");
   const growth = enabled("growth");
@@ -1046,6 +1046,51 @@
     return target;
   }
 
+  // During enemy objectives the usual guide has no target. Give active
+  // players one nearby option without changing their heading or attacks.
+  let firstCueTracked = false, cueTime = 0, smashGap = 0, flowScan = 0, flowTarget = null, flowShown = false;
+  function flowChoice() {
+    let best = null, range = 24;
+    for (const e of enemies.pool) {
+      if (!e.active || e.launchTime > 0 || Math.abs(e.y-player.y) > 7) continue;
+      const distance = Math.hypot(e.x-player.x,e.z-player.z);
+      if (distance < range) { range = distance; best = e; }
+    }
+    if (best) return best;
+    const wall = nearestWall();
+    if (!wall || wall === player.standingBuilding) return null;
+    const dx = Math.max(0, Math.abs(wall.x-player.x)-wall.w/2);
+    const dz = Math.max(0, Math.abs(wall.z-player.z)-wall.d/2);
+    return Math.hypot(dx,dz) <= 24 ? wall : null;
+  }
+
+  function offerFlowTarget(dt, activeIntent) {
+    smashGap += dt;
+    if (!activeIntent || smashGap < 5 || currentMission.idle < 5 || activeSuper ||
+        missionTransitioning || currentMission.type !== "enemies" || player.climbing ||
+        !cityButton.hidden || !world.isCity(player.x,player.z)) {
+      flowScan = 0;
+      return false;
+    }
+    flowScan -= dt;
+    if (flowScan <= 0 || flowTarget?.flattened || flowTarget?.active === false) {
+      flowScan = .4;
+      flowTarget = flowChoice();
+    }
+    if (!flowTarget) return false;
+    const t = flowTarget;
+    if (!flowShown) {
+      flowShown = true;
+      if (!firstCueTracked) {
+        cueTime = smashGap;
+        if (window.poki) window.poki.milestone("flow", "cue", t.layers ? "building" : "enemy");
+      }
+    }
+    projVec.set(t.x, (t.y || 0) + 2, t.z).project(camera);
+    hud.guide(Math.atan2(t.x-player.x, player.z-t.z) + camYaw, t.layers ? "🏢" : "👾", false, projVec);
+    return true;
+  }
+
   let intentGrace = 0;
   const growthTimes = [30, 60, 120, 180, 300];
   function evolve() {
@@ -1109,6 +1154,7 @@
       } else currentMission.away = 0;
     }
     const type = currentMission.type;
+    if (trial === "flow" && offerFlowTarget(dt, activeIntent)) return;
     const preparingRoll = type === "roll" && !missionTransitioning && !activeSuper;
     if (preparingRoll) {
       if (nextScan <= dt || route.first?.flattened || route.second?.flattened) {
@@ -1802,6 +1848,10 @@
     player.hp = player.maxHp;
     player.recoil = player.flinch = 0;
     growthTier = growthTime = intentGrace = 0;
+    if (flowShown) firstCueTracked = true;
+    smashGap = flowScan = 0;
+    flowTarget = null;
+    flowShown = false;
     zilla.root.scale.setScalar(1);
     player.invulnTimer = 1.4;
     player.punchTimer = 0;
@@ -2033,6 +2083,17 @@
 
   function creditSmash(points) {
     if (player.dead) return;
+    if (trial === "flow") {
+      if (flowShown) {
+        hud.hideGuide();
+        if (!firstCueTracked) {
+          firstCueTracked = true;
+          if (window.poki) window.poki.milestone("flow", "next-smash", smashGap - cueTime <= 5 ? "within-5s" : "later");
+        }
+      }
+      flowShown = false;
+      smashGap = flowScan = 0;
+    }
     if (window.poki) window.poki.lastSmash = window.poki.activeMs();
     if (openGoals && missionIdx >= 2) progressMission("smash", points);
   }

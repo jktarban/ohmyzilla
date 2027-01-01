@@ -81,3 +81,30 @@ sim.progressMission("smash",3);
 assert.deepEqual([...sim.inspect()],[4,3,false]);
 assert.deepEqual(rewards,["power"]);
 console.log("Open goals preserve opening quotas and rapid destruction credit.");
+
+const cues = [], events = [];
+const flow = {
+  trial:"flow", player, world, enemies:{pool:[]}, activeSuper:null,
+  missionTransitioning:false, currentMission:{type:"enemies",idle:6},
+  cityButton:{hidden:true}, camYaw:0, camera:{}, projVec:{set(){return this},project(){}},
+  hud:{guide(a,caption){cues.push(caption)},hideGuide(){cues.push("off")}},
+  window:{poki:{milestone(...args){events.push(args.join("/"))},activeMs(){return 6000}}},
+  nearestWall:()=>wall(8), openGoals:false
+};
+world.isCity=()=>true;
+vm.runInNewContext(section("let firstCueTracked =", "let intentGrace")+
+  section("function creditSmash(", "function reportDestructionThreat("),flow);
+assert.equal(flow.offerFlowTarget(4.99,true),false);
+assert.equal(flow.offerFlowTarget(.1,false),false);
+const enemy={active:true,x:1,y:2,z:5};
+flow.enemies.pool.push(enemy);
+assert.ok(flow.offerFlowTarget(.1,true));
+enemy.active=false;
+assert.ok(flow.offerFlowTarget(.1,true));
+flow.creditSmash(3);
+assert.equal(flow.offerFlowTarget(.1,true),false);
+assert.deepEqual(cues,["👾","🏢","off"]);
+assert.deepEqual(events,["flow/cue/enemy","flow/next-smash/within-5s"]);
+flow.currentMission.type="cars";
+assert.equal(flow.offerFlowTarget(6,true),false);
+console.log("Idle suppression, live enemy, wall fallback and cue removal verified.");
