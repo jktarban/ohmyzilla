@@ -712,7 +712,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     targetId = "";
     if (touch) {
       if (name === "jump" || name === "roof" || name === "dive") targetId = "btn-jump";
-      else if (name === "attack" || name === "toss" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
+      else if (name === "attack" || name === "retryAttack" || name === "toss" || name === "hold" || name === "fuel" || name === "cars" || name === "bowled" || name === "air") targetId = "btn-punch";
       else if (name === "power") targetId = "power";
       else if (name !== "spin") targetId = "stick";
     }
@@ -748,7 +748,7 @@ window.createCanvasHUD = function (renderer, mobile) {
     lessonText.position.set(x, -y - (desktop ? (cluster ? 84 : 66) : 0)*keyScale, -1);
     lessonText.scale.set(600*scale, 68*scale, 1);
     if (desktop) {
-      const holdHint=lessonName==="hold" || lessonName==="attack";
+      const holdHint=lessonName==="hold" || lessonName==="attack" || lessonName==="retryAttack";
       keyArt.visible = phase < (holdHint ? .79 : .56);
       if (holdHint && keyArt.visible) {
         const h=33*Math.min(1,phase/.45);

@@ -130,3 +130,29 @@ for (const kind of ["bowled", "fuel"]) {
   assert.equal(sim.restoreMissionTarget(kind,{...near,destroyed:true}),null);
 }
 console.log("Mission recovery during assist cooldown verified.");
+
+// A real input dismisses the retry hint exactly once. Pausing does not.
+const resumed=[];
+const retryFlow={waitingForControl:true,player:{dead:false},isPaused:true,
+  respond(name){resumed.push(name)},
+  window:{poki:{setPaused(value){resumed.push(value)},autoResumed(){resumed.push("input")}}}};
+vm.runInNewContext(section("function resumeAutomaticRun()", "retryBtn.addEventListener"),retryFlow);
+retryFlow.resumeAutomaticRun();
+assert.deepEqual(resumed,[]);
+retryFlow.isPaused=false;
+retryFlow.resumeAutomaticRun();
+retryFlow.resumeAutomaticRun();
+assert.deepEqual(resumed,["retryAttack",false,"input"]);
+
+const reminder={runTime:1,enemies:{},touchLayout:{matches:false},runHit:false,activeSuper:null,
+  missionTransitioning:false,currentMission:{},openingMisses:2,player:{x:0,z:0},window:{},
+  nearestWall(){return wall(thisDistance)},showLesson(name){cues.push(name)}};
+let thisDistance=10;
+vm.runInNewContext(section("function teach(dt)", "breakTime -= dt;")+"}",reminder);
+reminder.teach(.1);
+assert.equal(cues.at(-1),"approach");
+thisDistance=5;
+reminder.currentMission={};
+reminder.teach(.1);
+assert.equal(cues.at(-1),"attack");
+console.log("Retry hint dismissal and near/far miss guidance passed.");

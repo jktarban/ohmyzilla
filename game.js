@@ -922,6 +922,7 @@
     move: [moveKey, "Move", "Drag to move"],
     toss: [punchKey, "Throw enemy"],
     attack: [punchKey, "Hold to smash"],
+    retryAttack: [punchKey, "Hold to smash"],
     approach: [moveKey, "Get closer"],
     climb: [moveKey, "Push into a wall"],
     jump: [jumpKey, "Jump"],
@@ -992,11 +993,20 @@
       if (enemies.lift === 1 && !enemies.throwQueued && !answered.toss) showLesson("toss");
       return;
     }
-    if (!touchLayout.matches && !runHit && !activeSuper && !currentMission.attackReminder &&
-        (openingMisses>=2 || runTime>=3)) {
-      currentMission.attackReminder=true;
-      hideLesson();
-      showLesson("attack");
+    if (!touchLayout.matches && !runHit && !activeSuper && !missionTransitioning) {
+      if (openingMisses >= 2 && !currentMission.missReminder) {
+        currentMission.missReminder = true;
+        currentMission.attackReminder = true;
+        const wall = nearestWall();
+        const outOfReach = wall && Math.hypot(
+          Math.max(0,Math.abs(wall.x-player.x)-wall.w/2),
+          Math.max(0,Math.abs(wall.z-player.z)-wall.d/2)) > 4.5;
+        showLesson(outOfReach ? "approach" : "attack");
+        if (window.poki) window.poki.milestone("opening", "miss-cue", outOfReach ? "approach" : "attack");
+      } else if (!currentMission.attackReminder && runTime >= 3 && !runPressed) {
+        currentMission.attackReminder = true;
+        showLesson("attack");
+      }
     }
     breakTime -= dt;
     lessonAge += dt;
@@ -1238,7 +1248,12 @@
         kind === "enemies" ? null : nearestObjective(kind);
       const stalled = rampage && activeIntent && currentMission.idle>=5 && !activeSuper && !missionTransitioning;
       if (currentMission.assisted && currentMission.idle-currentMission.helpTime>9) currentMission.assisted=false;
-      if (stalled && !currentMission.assisted && (kind==="fuel" || kind==="cars" || kind==="bowled")) {
+      // Keep a convoy on cooldown while it approaches. Replace a departed
+      // convoy only after its travel window, using distant pooled cars.
+      const replaceTraffic = kind === "cars" && currentMission.assisted &&
+        currentMission.idle-currentMission.helpTime >= 4 &&
+        (!guideTarget || guideTarget === road || Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z) > 38);
+      if (stalled && (!currentMission.assisted || replaceTraffic) && (kind==="fuel" || kind==="cars" || kind==="bowled")) {
         const target = guideTarget && guideTarget!==road ? guideTarget : null;
         const dx=target ? target.x-player.x : 0, dz=target ? target.z-player.z : 0;
         if (kind==="bowled" || !target || Math.hypot(dx,dz)>14 || dx*Math.sin(camYaw)+dz*Math.cos(camYaw)>3) {
@@ -1248,6 +1263,7 @@
             guideTarget=help;
             currentMission.assisted=true;
             currentMission.helpTime=currentMission.idle;
+            if (replaceTraffic) stageEvent("convoy-replaced");
             stageEvent("help-arrived");
           }
         }
@@ -2015,6 +2031,7 @@
   function resumeAutomaticRun() {
     if (!waitingForControl || player.dead || isPaused) return;
     waitingForControl = false;
+    respond("retryAttack");
     if (window.poki) {
       window.poki.setPaused(false);
       window.poki.autoResumed();
@@ -2659,6 +2676,9 @@
       if (window.poki) window.poki.milestone("attack", "after-miss", "hit");
     }
     respond("attack");
+    if (window.poki) {
+      if (currentMission.missReminder) window.poki.milestone("opening","miss-cue","hit");
+    }
     runHit = true;
     if (!missionTransitioning) updateMissionHUD();
   }
@@ -4956,7 +4976,10 @@
     const elapsed = Math.max(0, (now - guidanceTime) / 1000);
     guidanceTime = now;
     if (!gameoverOverlay.hidden && document.hasFocus() && !document.hidden) updateCountdown(elapsed);
-    if (!isPaused && !player.dead && !waitingForControl) updateGuidance(elapsed);
+    if (!isPaused && !player.dead) {
+      if (!waitingForControl) updateGuidance(elapsed);
+      else if (!document.hidden && document.hasFocus() && !lesson) showLesson("retryAttack");
+    }
     if (isPaused) {
       hud.render(scene, camera, now);
       lastTime = now;
