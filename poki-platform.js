@@ -162,7 +162,9 @@ class PokiPlatform {
       if (seconds <= 120) this.controlSnapshot(label);
       if (seconds <= 120 || seconds === 360) this.sceneSnapshot(label);
       if (seconds === 120 || seconds === 360) {
-        for (const [at, scene] of this.sceneHistory) this.reportScene(at + "-to-" + label, scene);
+        for (const [at, scene] of this.sceneHistory) {
+          if (at !== label) this.reportScene(at + "-to-" + label, scene);
+        }
       }
     }
     if (active && this.nextCheckpoint < PLAY_SECONDS.length) {
@@ -189,6 +191,11 @@ class PokiPlatform {
     scene.smash = this.lastSmash === undefined ? "none" : now - this.lastSmash < 5000 ? "recent" : "gap";
     this.reportScene(label, scene);
     if (label === "30-seconds" || label === "1-minute") this.sceneHistory.push([label, scene]);
+    // Preserve the objective and stall state before the 3–5 minute drop.
+    if (label === "2-minutes") {
+      const {area, goal, progress, smash} = scene;
+      this.sceneHistory.push([label, {area, goal:goal || "unknown", progress:progress || "unknown", smash}]);
+    }
   }
 
   observe(hp, goal, intent) {

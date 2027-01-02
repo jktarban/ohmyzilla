@@ -108,3 +108,25 @@ assert.deepEqual(events,["flow/cue/enemy","flow/next-smash/within-5s"]);
 flow.currentMission.type="cars";
 assert.equal(flow.offerFlowTarget(6,true),false);
 console.log("Idle suppression, live enemy, wall fallback and cue removal verified.");
+
+// An assisted ball can be launched without hitting anything. Replacement
+// must not wait for the nine-second assist cooldown to expire.
+for (const kind of ["bowled", "fuel"]) {
+  const calls=[], supplied={x:9,z:0};
+  const sim={player:{x:0,z:0}, currentMission:{assisted:true,helpTime:5,idle:5.1},
+    stageEvent(label){calls.push(label)},world:{supplyMissionProp(k){
+      assert.equal(k,kind);
+      return supplied;
+    }}};
+  vm.runInNewContext(section("function restoreMissionTarget(", "function nearestObjective("),sim);
+  const near={x:10,z:0};
+  assert.equal(sim.restoreMissionTarget(kind,near),near);
+  assert.equal(calls.length,0);
+  assert.equal(sim.restoreMissionTarget(kind,null),supplied);
+  assert.deepEqual(calls,["supplied","restored-during-help"]);
+  assert.equal(sim.restoreMissionTarget(kind,{x:29,z:0}),supplied);
+  assert.ok(sim.currentMission.assisted);
+  sim.world.supplyMissionProp=()=>null;
+  assert.equal(sim.restoreMissionTarget(kind,{...near,destroyed:true}),null);
+}
+console.log("Mission recovery during assist cooldown verified.");

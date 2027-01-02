@@ -30,6 +30,17 @@ for (const userAgent of ["Android","Desktop"]) {
   while(b.layers.length)world.destroyBuildingLayer(b,b.layers.length-1);
   b=ship();
   assert.ok(b.flattened && !b.layers.length && !b.rubbleMesh);
+  for (const kind of ["bowled","fuel"]) {
+    const prop=world.supplyMissionProp(kind,0,0);
+    assert.ok(prop);
+    prop.x=30;prop.z=0;
+    assert.equal(world.supplyMissionProp(kind,0,0),prop);
+    assert.ok(Math.hypot(prop.x,prop.z)<=26);
+    assert.ok(world.destroyProp(prop));
+    assert.equal(world.supplyMissionProp(kind,0,0),prop);
+    assert.ok(!prop.destroyed && prop.mesh.visible);
+    world.clearMissionProps();
+  }
   const truck=world.sendTraffic("fuel",0,0,0);
   assert.equal(truck.kind,"fuel");
   const range=Math.hypot(truck.x,truck.z);

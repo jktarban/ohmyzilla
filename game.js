@@ -1059,6 +1059,20 @@
     }
   }
 
+  // The convoy/cluster cooldown must never suppress a missing objective.
+  // Use the existing pooled fallback even while credit for help is pending.
+  function restoreMissionTarget(kind, target) {
+    if (target && !target.destroyed && Math.hypot(target.x-player.x,target.z-player.z) <= 26) return target;
+    const supply = world.supplyMissionProp(kind, player.x, player.z);
+    if (!supply) return target && !target.destroyed ? target : null;
+    if (!currentMission.supplied) {
+      currentMission.supplied = true;
+      stageEvent("supplied");
+    }
+    if (currentMission.assisted && supply !== target) stageEvent("restored-during-help");
+    return supply;
+  }
+
   function nearestObjective(kind) {
     let target = null, best = Infinity;
     for (const prop of world.activeProps) {
@@ -1238,16 +1252,17 @@
           }
         }
       }
-      if (!currentMission.assisted && (kind === "fuel" || kind === "bowled") && (!guideTarget ||
-          Math.hypot(guideTarget.x-player.x, guideTarget.z-player.z) > 26)) {
-        const supply = world.supplyMissionProp(kind, player.x, player.z);
-        if (supply && !currentMission.supplied) { currentMission.supplied = true; stageEvent("supplied"); }
-        guideTarget = supply || guideTarget;
+      if (kind === "fuel" || kind === "bowled") {
+        guideTarget = restoreMissionTarget(kind, guideTarget);
       }
       const buildingGoal = kind === "buildings" || kind === "approach" || kind === "roll" || kind === "landmarks";
       const localShip = guideTarget?.theme==="liner" &&
         Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z)<32;
-      const outside = !localShip && (currentMission.away > 0 || !nearestWall());
+      // A usable objective at the waterfront takes priority over the city shortcut.
+      const nearbyObjective = guideTarget && guideTarget !== road &&
+        (kind === "fuel" || kind === "bowled" || kind === "cars") &&
+        Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z) <= 26;
+      const outside = !localShip && !nearbyObjective && (currentMission.away > 0 || !nearestWall());
       const distant = guideTarget && guideTarget !== road &&
         Math.hypot(guideTarget.x-player.x,guideTarget.z-player.z) > 32;
       const unavailable = !guideTarget || guideTarget === road;
@@ -1265,7 +1280,7 @@
         }
       }
       const stranded = unavailable || outside || distant;
-      const offerReturn = !localShip && districtWall && currentMission.idle >= (stranded ? 3 : 8) &&
+      const offerReturn = !localShip && !nearbyObjective && districtWall && currentMission.idle >= (stranded ? 3 : 8) &&
         (stranded || currentMission.travel >= 35) &&
         Math.hypot(player.x-destination.x, player.z-destination.z) > 10 &&
         !activeSuper;

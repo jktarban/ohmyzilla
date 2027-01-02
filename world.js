@@ -1353,9 +1353,10 @@
 
     supplyMissionProp(kind, x, z) {
       const prop = this.supplies[kind === "fuel" ? 0 : 1];
-      if (!prop.destroyed && Math.hypot(prop.x-x, prop.z-z) < 36) return prop;
+      const previous = prop.destroyed ? Infinity : Math.hypot(prop.x-x, prop.z-z);
+      if (previous <= 26) return prop;
       // Use a clear street in a loaded city. Keep destructible scenery intact.
-      let best = Infinity, px = 0, pz = 0;
+      let best = previous <= 35 ? previous : Infinity, px = prop.x, pz = prop.z;
       for (const chunk of this.chunks.values()) {
         if (!chunk.group.visible || chunk.biome !== "city") continue;
         for (let i = 0; i < 8; i++) {

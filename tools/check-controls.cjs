@@ -131,6 +131,8 @@ async function check(device, attack) {
   assert.equal(events.filter(e => e.startsWith("combat/first-hit/")).length, 1);
   assert.ok(events.includes("scene-area/first-stop/start"));
   assert.ok(events.includes("scene-area/30-seconds-to-6-minutes/airport"));
+  assert.ok(events.includes("scene-area/2-minutes-to-6-minutes/airport"));
+  assert.ok(!events.some(event=>event.includes("2-minutes-to-2-minutes")));
   assert.ok(events.includes("entry/registration/after-input"));
   assert.ok(events.includes("early-power/30-seconds-to-6-minutes/awarded"));
   assert.ok(events.includes("early-hp/30-seconds-to-6-minutes/critical"));
